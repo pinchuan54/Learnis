@@ -11,6 +11,8 @@
 //! 点击穿透（#64）：窗口比看得见的形状大一圈（投影、悬停放大、按钮展开的余量），鼠标在形状外面时
 //! 页面打开穿透，点击直接落到下面的软件。穿透时页面收不到鼠标，由这里每隔一会儿看一眼鼠标，
 //! 在窗口范围里就把位置发给页面，页面判断回到了形状上再关掉穿透。
+//!
+//! 最上层（#66）：同一个线程隔一会儿看一眼悬浮窗有没有被盖住，盖住了就放回最上层（`topmost.rs`）。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
@@ -29,6 +31,9 @@ const OPEN_EVENT: &str = "float-open";
 /// 穿透时鼠标在窗口范围里的位置（窗口里的物理像素）
 const CURSOR_EVENT: &str = "float-cursor";
 const CURSOR_POLL: Duration = Duration::from_millis(16);
+/// 每看这么多次鼠标，检查一次有没有被盖住（约 0.1 秒）
+#[cfg(target_os = "windows")]
+const TOPMOST_EVERY: u32 = 6;
 
 /// 穿透开着
 static PASSTHROUGH: AtomicBool = AtomicBool::new(false);
@@ -61,7 +66,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) {
         .build();
     match built {
         Ok(window) => {
-            watch_cursor(window);
+            watch(window);
             changed(app, true);
         }
         Err(err) => eprintln!("打开悬浮窗失败：{err}"),
@@ -77,20 +82,26 @@ pub fn set_passthrough<R: Runtime>(app: &AppHandle<R>, on: bool) {
     }
 }
 
-/// 穿透时看着鼠标，进了窗口范围就把位置发给页面；窗口没了或换了新窗口就停
-fn watch_cursor<R: Runtime>(window: WebviewWindow<R>) {
+/// 看着悬浮窗有没有被盖住；穿透时看着鼠标，进了窗口范围就把位置发给页面。窗口没了或换了新窗口就停
+fn watch<R: Runtime>(window: WebviewWindow<R>) {
     let generation = GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
     PASSTHROUGH.store(false, Ordering::Relaxed);
     thread::spawn(move || {
         let mut last = None;
-        while GENERATION.load(Ordering::Relaxed) == generation {
+        #[cfg(target_os = "windows")]
+        let (hwnd, mut tick) = (window.hwnd(), 0u32);
+        while GENERATION.load(Ordering::Relaxed) == generation && is_open(window.app_handle()) {
             thread::sleep(CURSOR_POLL);
+            #[cfg(target_os = "windows")]
+            if let Ok(hwnd) = hwnd {
+                tick = (tick + 1) % TOPMOST_EVERY;
+                if tick == 0 {
+                    super::topmost::keep(hwnd);
+                }
+            }
             if !PASSTHROUGH.load(Ordering::Relaxed) {
                 last = None;
                 continue;
-            }
-            if window.app_handle().get_webview_window(LABEL).is_none() {
-                break;
             }
             let (Ok(cursor), Ok(origin), Ok(size)) = (
                 window.cursor_position(),

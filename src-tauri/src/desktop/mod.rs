@@ -4,6 +4,8 @@ pub mod float;
 pub mod hotkey;
 pub mod reminder;
 pub mod startup;
+#[cfg(target_os = "windows")]
+mod topmost;
 mod tray;
 pub mod updater;
 mod watcher;
