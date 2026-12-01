@@ -76,6 +76,8 @@ function AdjustForm({
   onDone: () => void;
 }) {
   const [minutes, setMinutes] = useState(target.maxMinutes);
+  /** 填超上限的次数：每次都让「最多……」红一下 */
+  const [limitHits, setLimitHits] = useState(0);
   const [mode, setMode] = useState<AdjustMode>('spread');
   const [rows, setRows] = useState<SplitRow[]>([
     { key: 1, date: null, minutes: target.maxMinutes },
@@ -94,6 +96,12 @@ function AdjustForm({
 
   const updateRow = (key: number, patch: Partial<SplitRow>) =>
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+
+  const changeMinutes = (value: number) => {
+    setMinutes(value);
+    // 只有一段时，这一段就是全部
+    setRows((current) => (current.length === 1 ? [{ ...current[0], minutes: value }] : current));
+  };
 
   const submit = () => {
     adjust.mutate(
@@ -123,12 +131,21 @@ function AdjustForm({
 
   return (
     <div className={styles.form}>
-      <Field label="要挪走的时长" as="div" hint={`最多 ${formatMinutes(target.maxMinutes)}`}>
+      <Field
+        label="要挪走的时长"
+        as="div"
+        hint={
+          <span key={limitHits} className={limitHits > 0 ? styles.limit : undefined}>
+            最多 {formatMinutes(target.maxMinutes)}
+          </span>
+        }
+      >
         <DurationInput
           ariaLabel="要挪走的时长"
           minutes={minutes}
-          maxHours={Math.floor(target.maxMinutes / 60)}
-          onChange={(value) => setMinutes(Math.min(value, target.maxMinutes))}
+          max={target.maxMinutes}
+          onChange={changeMinutes}
+          onLimit={() => setLimitHits((count) => count + 1)}
         />
       </Field>
 
@@ -161,6 +178,7 @@ function AdjustForm({
               <DurationInput
                 ariaLabel={`第 ${index + 1} 段的时长`}
                 minutes={row.minutes}
+                max={target.maxMinutes}
                 onChange={(value) => updateRow(row.key, { minutes: value })}
               />
               <Button

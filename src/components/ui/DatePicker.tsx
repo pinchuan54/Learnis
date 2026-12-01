@@ -4,6 +4,8 @@ import { CalendarIcon } from '../icons';
 import forms from './forms.module.css';
 import styles from './DatePicker.module.css';
 import { MiniCalendar } from './MiniCalendar';
+import { popoverPosition } from './popover';
+import popover from './popover.module.css';
 
 interface DatePickerProps {
   value: string | null;
@@ -19,7 +21,6 @@ interface DatePickerProps {
 /** 小日历的大致尺寸，用于决定向下还是向上弹出 */
 const POPOVER_HEIGHT = 330;
 const POPOVER_WIDTH = 288;
-const GAP = 6;
 
 /**
  * 日期选择：点击后弹出小日历。
@@ -43,25 +44,18 @@ export function DatePicker({
   const [position, setPosition] = useState({ top: 0, left: 0 });
 
   useEffect(() => {
-    const popover = popoverRef.current;
-    if (!popover) return;
+    const layer = popoverRef.current;
+    if (!layer) return;
     const handleBeforeToggle = (event: Event) => {
       if ((event as ToggleEvent).newState !== 'open' || !triggerRef.current) return;
-      const rect = triggerRef.current.getBoundingClientRect();
-      const below = rect.bottom + GAP;
-      const top =
-        below + POPOVER_HEIGHT > window.innerHeight
-          ? Math.max(GAP, rect.top - GAP - POPOVER_HEIGHT)
-          : below;
-      const left = Math.max(GAP, Math.min(rect.left, window.innerWidth - POPOVER_WIDTH - GAP));
-      setPosition({ top, left });
+      setPosition(popoverPosition(triggerRef.current, POPOVER_WIDTH, POPOVER_HEIGHT));
     };
     const handleToggle = (event: Event) => setOpen((event as ToggleEvent).newState === 'open');
-    popover.addEventListener('beforetoggle', handleBeforeToggle);
-    popover.addEventListener('toggle', handleToggle);
+    layer.addEventListener('beforetoggle', handleBeforeToggle);
+    layer.addEventListener('toggle', handleToggle);
     return () => {
-      popover.removeEventListener('beforetoggle', handleBeforeToggle);
-      popover.removeEventListener('toggle', handleToggle);
+      layer.removeEventListener('beforetoggle', handleBeforeToggle);
+      layer.removeEventListener('toggle', handleToggle);
     };
   }, []);
 
@@ -86,7 +80,7 @@ export function DatePicker({
         ref={popoverRef}
         id={popoverId}
         popover="auto"
-        className={styles.popover}
+        className={popover.popover}
         style={position}
       >
         {open && (

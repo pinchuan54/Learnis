@@ -8,6 +8,7 @@ export {
   Check as CheckIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
+  Clock as ClockIcon,
   Info as InfoIcon,
   Palette as PaletteIcon,
   Pencil as PencilIcon,

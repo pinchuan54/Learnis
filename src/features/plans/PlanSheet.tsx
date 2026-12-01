@@ -16,6 +16,9 @@ import { PLAN_COLORS, planColorVar } from '../../lib/planColors';
 import { ALL_WEEKDAYS, hasWeekday, toggleWeekday } from '../../lib/weekdays';
 import styles from './PlanSheet.module.css';
 
+/** 和 Rust 端 plans::MAX_TOTAL_MINUTES 一致 */
+const MAX_TOTAL_MINUTES = 100_000 * 60;
+
 interface PlanSheetProps {
   open: boolean;
   onClose: () => void;
@@ -151,7 +154,7 @@ function PlanForm({
         <DurationInput
           ariaLabel="总时长"
           minutes={input.totalMinutes}
-          maxHours={99_999}
+          max={MAX_TOTAL_MINUTES}
           onChange={(minutes) => update('totalMinutes', minutes)}
         />
       </Field>
