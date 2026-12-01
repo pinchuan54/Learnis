@@ -1,0 +1,78 @@
+/* 一整个框，数字可直接打，框里任意位置都能点开滚轮 */
+.box {
+  display: inline-flex;
+  align-items: center;
+  min-width: 176px;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  font-size: var(--text-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.box:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.number {
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* 选中的数字整块底色，代替全局的焦点框和文字选区 */
+.number:focus-visible {
+  background: var(--focus-ring);
+  outline: none;
+}
+
+.number::selection {
+  background: transparent;
+}
+
+.unit {
+  margin: 0 6px 0 2px;
+  color: var(--color-text-secondary);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  color: var(--color-text-secondary);
+}
+
+.wheels {
+  position: relative;
+  display: flex;
+  width: 256px;
+  height: 222px;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+  user-select: none;
+}
+
+/* 中间选中的那一行 */
+.wheels::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 18px) var(--space-3);
+  border-radius: 10px;
+  background: var(--color-fill);
+}

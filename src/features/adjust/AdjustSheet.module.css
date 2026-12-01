@@ -4,6 +4,18 @@
   gap: var(--space-5);
 }
 
+/* 填超上限时红一下，再慢慢变回去 */
+.limit {
+  animation: limit 1.6s var(--ease-standard);
+}
+
+@keyframes limit {
+  0%,
+  80% {
+    color: var(--color-danger);
+  }
+}
+
 .split {
   display: flex;
   flex-direction: column;

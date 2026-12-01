@@ -1,0 +1,38 @@
+.wheel {
+  position: relative;
+  flex: 1;
+  cursor: grab;
+  touch-action: none;
+  mask: linear-gradient(transparent, #000 32%, #000 68%, transparent);
+}
+
+.wheel:active {
+  cursor: grabbing;
+}
+
+.item,
+.unit {
+  position: absolute;
+  top: calc(50% - 18px);
+  height: 36px;
+  line-height: 36px;
+}
+
+.item {
+  left: 0;
+  width: 56%;
+  font-size: 20px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  backface-visibility: hidden;
+}
+
+.over {
+  color: var(--color-text-tertiary);
+}
+
+.unit {
+  left: 62%;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
