@@ -118,6 +118,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::close_float,
             #[cfg(desktop)]
+            commands::float_is_open,
+            #[cfg(desktop)]
             commands::set_float_passthrough,
             #[cfg(desktop)]
             commands::open_main_window,

@@ -25,6 +25,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     startup::show_main_window_on_launch(app);
     startup::refresh_autostart(app);
     tray::create(app)?;
+    startup::open_float_on_launch(app);
     if let Err(err) = hotkey::register_from_settings(app) {
         eprintln!("注册全局快捷键失败：{err}");
     }

@@ -485,6 +485,16 @@ function StartupSection({ settings, save }: PageProps) {
           />
         </SettingRow>
         <SettingRow
+          title="启动时打开悬浮窗"
+          hint="每次启动都打开悬浮窗；和静默启动一起打开，开机后只显示悬浮窗"
+        >
+          <Switch
+            label="启动时打开悬浮窗"
+            checked={settings.floatOnStart}
+            onChange={(floatOnStart) => save({ floatOnStart })}
+          />
+        </SettingRow>
+        <SettingRow
           title="关闭窗口时缩到托盘"
           hint="关闭后计时和快捷键仍然有效，从托盘图标可以重新打开"
         >

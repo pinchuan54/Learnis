@@ -40,7 +40,7 @@ static PASSTHROUGH: AtomicBool = AtomicBool::new(false);
 /// 每建一次悬浮窗加一，旧窗口的看鼠标线程见到变了就停
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
+pub fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.get_webview_window(LABEL).is_some()
 }
 

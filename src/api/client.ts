@@ -125,6 +125,8 @@ export const api = {
   // 悬浮窗
   /** 进入悬浮窗：打开悬浮窗、收起主窗口 */
   enterFloat: () => call<void>('enter_float'),
+  /** 悬浮窗开着没有 */
+  floatIsOpen: () => call<boolean>('float_is_open'),
   /** 关掉悬浮窗 */
   closeFloat: () => call<void>('close_float'),
   /** 悬浮窗点击穿透：鼠标在形状外面时打开 */

@@ -308,6 +308,13 @@ pub async fn enter_float<R: Runtime>(app: AppHandle<R>) {
     desktop::float::enter(&app);
 }
 
+/// 悬浮窗开着没有（主窗口顶栏的按钮先查一次，之后跟着 `float-open` 事件）
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn float_is_open<R: Runtime>(app: AppHandle<R>) -> bool {
+    desktop::float::is_open(&app)
+}
+
 /// 关掉悬浮窗（悬浮窗右键「隐藏悬浮窗」）
 #[cfg(desktop)]
 #[tauri::command]

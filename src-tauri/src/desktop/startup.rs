@@ -5,6 +5,7 @@
 //! - 登记的是程序路径，换目录重装后会失效，所以每次启动按当前路径重新登记；
 //! - 主窗口在配置里默认隐藏，启动时由这里决定是否显示：
 //!   只有「开机自启 + 打开了静默启动」才留在托盘，手动打开总是显示窗口；
+//! - 悬浮窗和静默启动各管各的：开了「启动时打开悬浮窗」，每次启动（开机自启、手动打开都算）都打开；
 //! - 安装更新后，安装器会带着原来的启动参数重新打开 Learnis，
 //!   所以更新前留一个记号，让更新后的这次启动照常显示窗口。
 
@@ -14,7 +15,7 @@ use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_autostart::ManagerExt;
 
-use super::show_main_window;
+use super::{float, show_main_window};
 use crate::db::Db;
 use crate::domain::settings;
 use crate::error::{AppError, AppResult};
@@ -78,14 +79,23 @@ fn start_hidden(by_autostart: bool, silent_start: bool, show_once: bool) -> bool
 /// 启动时按设置显示主窗口，或只留在托盘
 pub fn show_main_window_on_launch<R: Runtime>(app: &AppHandle<R>) {
     let by_autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG);
-    let silent_start = app
-        .try_state::<Db>()
-        .and_then(|db| db.with(|conn| settings::get(conn)).ok())
-        .is_some_and(|settings| settings.silent_start);
+    let silent_start = saved_settings(app).is_some_and(|settings| settings.silent_start);
     let show_once = take_show_once(app);
     if !start_hidden(by_autostart, silent_start, show_once) {
         show_main_window(app);
     }
+}
+
+/// 开了「启动时打开悬浮窗」就打开。托盘建好之后调用，托盘菜单里的勾才跟得上
+pub fn open_float_on_launch<R: Runtime>(app: &AppHandle<R>) {
+    if saved_settings(app).is_some_and(|settings| settings.float_on_start) {
+        float::open(app);
+    }
+}
+
+fn saved_settings<R: Runtime>(app: &AppHandle<R>) -> Option<settings::Settings> {
+    app.try_state::<Db>()
+        .and_then(|db| db.with(|conn| settings::get(conn)).ok())
 }
 
 /// 让下一次启动照常显示窗口（安装更新、重启前调用）
