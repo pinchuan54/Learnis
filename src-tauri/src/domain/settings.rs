@@ -103,6 +103,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// 静默启动：开机自启时不显示窗口，只在托盘运行
     pub silent_start: bool,
+    /// 每次启动时打开悬浮窗（和静默启动各自独立）
+    pub float_on_start: bool,
     /// 单次计时超过多少分钟提醒，0 表示不提醒
     pub long_session_minutes: i64,
     /// 月历下方显示图例（各颜色的含义）
@@ -143,6 +145,7 @@ impl Default for Settings {
             toggle_hotkey: "Ctrl+Shift+F12".into(),
             close_to_tray: true,
             silent_start: false,
+            float_on_start: false,
             long_session_minutes: 180,
             show_calendar_legend: true,
             show_app_name: true,
@@ -269,6 +272,7 @@ mod tests {
         assert_eq!(settings.timezone, "Asia/Shanghai");
         assert!(!settings.close_to_tray);
         assert!(!settings.silent_start);
+        assert!(!settings.float_on_start);
         assert!(settings.show_calendar_legend);
         assert!(settings.show_app_name);
 
