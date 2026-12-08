@@ -43,6 +43,7 @@ notify-rust = { version = "4.19.0", default-features = false }
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
+  "Win32_UI_Controls",
   "Win32_UI_WindowsAndMessaging",
 ] }
 
