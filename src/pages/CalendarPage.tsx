@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useClock, useMonth, usePlans, useSettings } from '../api/hooks';
 import type { MonthOverview, PlanSummary } from '../api/types';
@@ -8,8 +8,20 @@ import { ProgressRing } from '../components/ui/ProgressRing';
 import { PendingPanel } from '../features/adjust/PendingPanel';
 import { MonthGrid } from '../features/calendar/MonthGrid';
 import { PlanSheet } from '../features/plans/PlanSheet';
-import { formatMonthTitle, parseDateKey, shiftMonth } from '../lib/dates';
-import { formatHourMinute, formatHours, formatPercent, formatSeconds } from '../lib/format';
+import {
+  diffDays,
+  formatMonthTitle,
+  formatShortDate,
+  parseDateKey,
+  shiftMonth,
+} from '../lib/dates';
+import {
+  formatHourMinute,
+  formatHours,
+  formatMinutes,
+  formatPercent,
+  formatSeconds,
+} from '../lib/format';
 import { planColorVar } from '../lib/planColors';
 import blocks from '../styles/blocks.module.css';
 import page from '../styles/page.module.css';
@@ -165,9 +177,9 @@ function MonthStats({
   label: string;
 }) {
   const studied = overview.days.reduce((sum, cell) => sum + cell.studiedSeconds, 0);
-  const rows = overview.plans.flatMap(({ planId, studiedSeconds }) => {
+  const rows = overview.plans.flatMap(({ planId, studiedSeconds, targetMinutes }) => {
     const plan = plans.find((item) => item.id === planId);
-    return plan ? [{ plan, studiedSeconds }] : [];
+    return plan ? [{ plan, studiedSeconds, targetMinutes }] : [];
   });
   const single = rows.length === 1;
 
@@ -178,11 +190,7 @@ function MonthStats({
         <p className={styles.total}>
           {formatHourMinute(studied)} <small>小时</small>
         </p>
-        {single && (
-          <ul className={styles.planList}>
-            <PlanRow plan={rows[0].plan} />
-          </ul>
-        )}
+        {single && <PlanFocus {...rows[0]} label={label} today={overview.today} />}
       </div>
       {rows.length > 1 && (
         <div className={styles.card}>
@@ -198,6 +206,74 @@ function MonthStats({
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 这个月只有一个计划时，在「本月」卡片里把它完整摊开：名称、目标、本月和总进度、每天约、期限 */
+function PlanFocus({
+  plan,
+  studiedSeconds,
+  targetMinutes,
+  label,
+  today,
+}: {
+  plan: PlanSummary;
+  studiedSeconds: number;
+  targetMinutes: number;
+  label: string;
+  today: string;
+}) {
+  const color = planColorVar(plan.color);
+  const daysLeft = diffDays(today, plan.endDate);
+  return (
+    <div className={styles.focus} style={{ '--c': color } as CSSProperties}>
+      <h3 className={styles.focusName}>
+        <span className={styles.legendDot} />
+        {plan.name}
+      </h3>
+      {plan.goal && <p className={styles.focusGoal}>{plan.goal}</p>}
+      {targetMinutes > 0 && (
+        <Meter
+          label={`${label}目标 ${formatHours(targetMinutes)} 小时`}
+          ratio={studiedSeconds / (targetMinutes * 60)}
+        />
+      )}
+      <Meter
+        label={`总共 ${formatHours(plan.studiedSeconds / 60)} / ${formatHours(plan.totalMinutes)} 小时`}
+        ratio={plan.studiedSeconds / (plan.totalMinutes * 60)}
+      />
+      <dl className={styles.focusStats}>
+        <div>
+          <dt>每天约</dt>
+          <dd>
+            {formatMinutes(plan.studyDayCount > 0 ? plan.totalMinutes / plan.studyDayCount : 0)}
+          </dd>
+        </div>
+        <div>
+          <dt>{daysLeft >= 0 ? '还剩' : '已结束'}</dt>
+          <dd>{Math.abs(daysLeft)} 天</dd>
+        </div>
+        <div className={styles.focusWide}>
+          <dt>期限</dt>
+          <dd>
+            {formatShortDate(plan.startDate, today)} – {formatShortDate(plan.endDate, today)}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+/** 一行说明 + 百分比，下面一条进度 */
+function Meter({ label, ratio }: { label: string; ratio: number }) {
+  return (
+    <div className={styles.meter}>
+      <span>{label}</span>
+      <b>{formatPercent(ratio)}</b>
+      <i>
+        <i style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+      </i>
     </div>
   );
 }

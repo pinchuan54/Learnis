@@ -1,7 +1,12 @@
+/* 最多 --cols 列，每列不窄于 300px */
 .grid {
+  --gap: var(--space-5);
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
-  gap: var(--space-5);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(300px, calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols))), 1fr)
+  );
+  gap: var(--gap);
 }
 
 .archived {

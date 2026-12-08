@@ -95,6 +95,8 @@ pub enum WindowMaterial {
     Mica,
     /// 模糊窗口后面的内容
     Acrylic,
+    /// 不用系统材质，窗口直接透出桌面（不模糊，不受系统「透明效果」开关影响）
+    None,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -300,6 +302,9 @@ mod tests {
         let updated = update(&conn, &json!({ "silentStart": true })).unwrap();
         assert!(updated.silent_start);
         assert_eq!(updated.timezone, "Asia/Shanghai");
+
+        let updated = update(&conn, &json!({ "windowMaterial": "none" })).unwrap();
+        assert_eq!(updated.window_material, WindowMaterial::None);
 
         let updated = update(&conn, &json!({ "showCalendarLegend": false })).unwrap();
         assert!(!updated.show_calendar_legend);
