@@ -336,6 +336,13 @@ pub async fn open_main_window<R: Runtime>(app: AppHandle<R>) {
     desktop::show_main_window(&app);
 }
 
+/// 按设置给主窗口开系统材质，返回是否开成了；没开成页面用实色底
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn sync_window_material<R: Runtime>(app: AppHandle<R>) -> bool {
+    desktop::material::sync(&app)
+}
+
 // ---------- 关于与更新 ----------
 
 /// 项目地址，取自 `Cargo.toml` 的 `repository`

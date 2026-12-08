@@ -1,26 +1,33 @@
-import type { DayCell, DayStatus, MonthOverview } from '../../api/types';
-import { ProgressRing } from '../../components/ui/ProgressRing';
-import { monthGrid, parseDateKey, WEEKDAY_SHORT } from '../../lib/dates';
+import type { CSSProperties } from 'react';
+import type { DayCell, MonthOverview, PlanSummary } from '../../api/types';
+import { formatDayLabel, monthGrid, parseDateKey, WEEKDAY_SHORT } from '../../lib/dates';
 import { formatHours, formatMinutes, formatSeconds } from '../../lib/format';
+import { planColorVar } from '../../lib/planColors';
 import styles from './MonthGrid.module.css';
-import { STATUS_COLOR } from './statusColors';
 
-function cellLabel(date: string, cell: DayCell | undefined, status: DayStatus): string {
-  const { month, day } = parseDateKey(date);
-  const base = `${month}月${day}日`;
-  if (!cell || status === 'rest') return `${base}，没有学习安排`;
-  return `${base}，目标 ${formatMinutes(cell.targetMinutes)}，已学 ${formatSeconds(cell.studiedSeconds)}`;
+/** 鼠标停在格子上时的明细：日期 + 每个计划的已学 / 目标 */
+function cellTip(date: string, today: string, cell: DayCell | undefined, plans: PlanSummary[]) {
+  const lines = (cell?.plans ?? []).map(({ planId, targetMinutes, studiedSeconds }) => {
+    const name = plans.find((plan) => plan.id === planId)?.name ?? '已删除的计划';
+    const target = targetMinutes > 0 ? ` / ${formatMinutes(targetMinutes)}` : '';
+    return `${name}：${formatSeconds(studiedSeconds)}${target}`;
+  });
+  return [formatDayLabel(date, today), ...(lines.length > 0 ? lines : ['休息日'])].join('\n');
 }
 
 interface MonthGridProps {
   overview: MonthOverview;
+  /** 含已归档的计划，用来取名字和颜色 */
+  plans: PlanSummary[];
   onSelect: (date: string) => void;
 }
 
-/** 月历：每天一个进度环 */
-export function MonthGrid({ overview, onSelect }: MonthGridProps) {
+/** 月历：每天一格，每个计划一段进度（实心是已学，淡色是还没学），下面是已学 / 目标 */
+export function MonthGrid({ overview, plans, onSelect }: MonthGridProps) {
   const cells = new Map(overview.days.map((cell) => [cell.date, cell]));
   const days = monthGrid(overview.year, overview.month);
+  const colorOf = (planId: number) =>
+    planColorVar(plans.find((plan) => plan.id === planId)?.color ?? 'gray');
 
   return (
     <div className={styles.grid} role="grid" aria-label="月历">
@@ -34,14 +41,7 @@ export function MonthGrid({ overview, onSelect }: MonthGridProps) {
       ))}
       {days.map((date) => {
         const { month, day } = parseDateKey(date);
-        const inMonth = month === overview.month;
-        const cell = inMonth ? cells.get(date) : undefined;
-        const status: DayStatus = cell?.status ?? 'rest';
-        const isToday = date === overview.today;
-        const progress =
-          cell && cell.targetMinutes > 0 ? cell.studiedSeconds / (cell.targetMinutes * 60) : 0;
-
-        if (!inMonth) {
+        if (month !== overview.month) {
           return (
             <div key={date} className={`${styles.cell} ${styles.outside}`} aria-hidden="true">
               <span className={styles.number}>{day}</span>
@@ -49,12 +49,18 @@ export function MonthGrid({ overview, onSelect }: MonthGridProps) {
           );
         }
 
+        const cell = cells.get(date);
+        const status = cell?.status ?? 'rest';
+        const tip = cellTip(date, overview.today, cell, plans);
         return (
           <button
             key={date}
             type="button"
-            className={[styles.cell, styles[status], isToday ? styles.today : ''].join(' ')}
-            aria-label={cellLabel(date, cell, status)}
+            className={[styles.cell, styles[status], date === overview.today ? styles.today : '']
+              .join(' ')
+              .trim()}
+            data-tip={tip}
+            aria-label={tip.replaceAll('\n', '，')}
             onClick={() => onSelect(date)}
           >
             <span className={styles.top}>
@@ -63,15 +69,27 @@ export function MonthGrid({ overview, onSelect }: MonthGridProps) {
             </span>
             {status !== 'rest' && cell && (
               <>
-                <ProgressRing
-                  progress={
-                    status === 'done' || status === 'overtime' ? Math.max(progress, 1) : progress
-                  }
-                  size={34}
-                  stroke={4.5}
-                  color={STATUS_COLOR[status]}
-                  className={styles.ring}
-                />
+                <span className={styles.bar}>
+                  {cell.plans
+                    .filter((entry) => entry.targetMinutes > 0)
+                    .map((entry) => (
+                      <i
+                        key={entry.planId}
+                        style={
+                          {
+                            '--f': entry.targetMinutes,
+                            '--c': colorOf(entry.planId),
+                          } as CSSProperties
+                        }
+                      >
+                        <b
+                          style={{
+                            width: `${Math.min(entry.studiedSeconds / (entry.targetMinutes * 60), 1) * 100}%`,
+                          }}
+                        />
+                      </i>
+                    ))}
+                </span>
                 <span className={styles.amount}>
                   {cell.targetMinutes > 0
                     ? `${formatHours(cell.studiedSeconds / 60)}/${formatHours(cell.targetMinutes)}h`

@@ -1,6 +1,14 @@
-/* 整个窗口作为滚动容器，导航栏用 sticky 固定在顶部 */
+/* 顶栏融进窗口底色（系统材质），下面的内容区单独滚动，滚进顶栏前淡出 */
 .shell {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  mask-image: linear-gradient(transparent, #000 var(--space-4));
 }

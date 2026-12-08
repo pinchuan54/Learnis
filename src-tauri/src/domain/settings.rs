@@ -86,6 +86,17 @@ pub enum FloatSkin {
     System,
 }
 
+/// 主窗口的系统材质（Windows 11）
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowMaterial {
+    /// 取桌面壁纸的颜色，静态
+    #[default]
+    Mica,
+    /// 模糊窗口后面的内容
+    Acrylic,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -132,6 +143,9 @@ pub struct Settings {
     pub float_dim: bool,
     /// 锁定位置，拖不动
     pub float_locked: bool,
+    pub window_material: WindowMaterial,
+    /// 窗口不透明度，百分比：0 是系统材质本来的样子，100 完全不透明
+    pub window_opacity: i64,
 }
 
 impl Default for Settings {
@@ -161,6 +175,8 @@ impl Default for Settings {
             float_grip: false,
             float_dim: false,
             float_locked: false,
+            window_material: WindowMaterial::default(),
+            window_opacity: 0,
         }
     }
 }
@@ -182,6 +198,9 @@ impl Settings {
         }
         if !FLOAT_SCALE_RANGE.contains(&self.float_scale) {
             return Err(AppError::invalid("悬浮窗大小需在 80% ~ 200% 之间"));
+        }
+        if !(0..=100).contains(&self.window_opacity) {
+            return Err(AppError::invalid("窗口不透明度需在 0% ~ 100% 之间"));
         }
         Ok(())
     }
@@ -275,6 +294,8 @@ mod tests {
         assert!(!settings.float_on_start);
         assert!(settings.show_calendar_legend);
         assert!(settings.show_app_name);
+        assert_eq!(settings.window_material, WindowMaterial::Mica);
+        assert_eq!(settings.window_opacity, 0);
 
         let updated = update(&conn, &json!({ "silentStart": true })).unwrap();
         assert!(updated.silent_start);
@@ -328,6 +349,8 @@ mod tests {
         assert!(update(&conn, &json!({ "floatScale": 79 })).is_err());
         assert!(update(&conn, &json!({ "floatScale": 201 })).is_err());
         assert!(update(&conn, &json!({ "floatForm": "capsule" })).is_err());
+        assert!(update(&conn, &json!({ "windowOpacity": 101 })).is_err());
+        assert!(update(&conn, &json!({ "windowMaterial": "glass" })).is_err());
         assert!(update(&conn, &json!({ "floatHotkey": " " })).is_err());
         assert_eq!(get(&conn).unwrap(), Settings::default());
     }

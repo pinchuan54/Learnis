@@ -1,9 +1,10 @@
 import { Link, useLocation } from 'react-router';
 import { api } from '../api/client';
-import { usePlans, useSettings, useTimerStatus } from '../api/hooks';
+import { useClock, usePlans, useSettings, useTimerStatus } from '../api/hooks';
 import { useFloatOpen } from '../features/float/useFloatOpen';
 import { useLiveLearned } from '../features/timer/liveLearned';
 import { useNow } from '../hooks/useNow';
+import { dayName } from '../lib/dates';
 import { formatClock } from '../lib/format';
 import { planColorVar } from '../lib/planColors';
 import { inTauri } from '../lib/platform';
@@ -16,16 +17,17 @@ import {
   TargetIcon,
 } from './icons';
 import styles from './GlobalNav.module.css';
+import { useNavThumb } from './useNavThumb';
 import { WindowControls } from './WindowControls';
 
 const NAV_ITEMS = [
-  { to: '/today', label: '今天', Icon: StopwatchIcon, match: (path: string) => path === '/today' },
   {
-    to: '/',
-    label: '月历',
-    Icon: CalendarIcon,
-    match: (path: string) => path === '/' || path.startsWith('/day/'),
+    to: '/today',
+    label: '今天',
+    Icon: StopwatchIcon,
+    match: (path: string) => path === '/today' || path.startsWith('/day/'),
   },
+  { to: '/', label: '月历', Icon: CalendarIcon, match: (path: string) => path === '/' },
   {
     to: '/plans',
     label: '计划',
@@ -41,13 +43,18 @@ const NAV_ITEMS = [
 ];
 
 /**
- * 顶部导航栏，同时充当窗口标题栏。
- * 空白处可拖动窗口、双击最大化；内容滚动时从下方透出（半透明模糊）。
+ * 顶部导航栏，同时充当窗口标题栏，融进窗口底色（系统材质）。
+ * 空白处可拖动窗口、双击最大化；四个页面在中间的悬浮胶囊里。
  */
 export function GlobalNav() {
   const { pathname } = useLocation();
   const { data: settings } = useSettings();
+  const { data: clock } = useClock();
   const floatOpen = useFloatOpen();
+  // 看的是别的日子时，「今天」那一项跟着叫明天 / 昨天 / 12月10日
+  const viewedDay = pathname.startsWith('/day/') ? pathname.slice('/day/'.length) : null;
+  const dayLabel = viewedDay && clock ? dayName(viewedDay, clock.today) : '今天';
+  const thumbRef = useNavThumb(pathname);
 
   return (
     <header className={styles.nav} data-tauri-drag-region>
@@ -61,20 +68,23 @@ export function GlobalNav() {
         )}
       </div>
 
-      <nav className={styles.links} aria-label="主导航" data-tauri-drag-region>
+      <nav className={styles.links} aria-label="主导航">
+        <span ref={thumbRef} className={styles.thumb} aria-hidden="true" />
         {NAV_ITEMS.map(({ to, label, Icon, match }) => {
           const active = match(pathname);
+          const name = to === '/today' ? dayLabel : label;
           return (
             <Link
               key={to}
               to={to}
-              aria-label={label}
+              aria-label={name}
               aria-current={active ? 'page' : undefined}
-              className={active ? `${styles.link} ${styles.active}` : styles.link}
+              className={styles.link}
               // 鼠标移开就交还焦点，下次停上来照常提示
               onMouseLeave={(event) => event.currentTarget.blur()}
             >
               <Icon />
+              <span className={styles.linkName}>{name}</span>
             </Link>
           );
         })}

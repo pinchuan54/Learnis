@@ -50,6 +50,8 @@ pub struct PlanSummary {
     pub studied_seconds: i64,
     /// 期限内的学习日数量
     pub study_day_count: i64,
+    /// 最近 14 天（到今天为止，从早到晚）每天的学习秒数
+    pub recent_seconds: Vec<i64>,
 }
 
 /// 新建计划前的分配预览
@@ -132,7 +134,7 @@ pub struct TimerStatus {
     pub plan_today: Option<PlanDayProgress>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanDayProgress {
     pub plan_id: i64,
@@ -307,6 +309,8 @@ pub struct DayCell {
     pub adjusted: bool,
     pub pending_minutes: i64,
     pub status: DayStatus,
+    /// 当天各计划的目标与已学（顺序同计划列表）
+    pub plans: Vec<PlanDayProgress>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -316,6 +320,8 @@ pub struct MonthOverview {
     pub month: u32,
     pub today: String,
     pub days: Vec<DayCell>,
+    /// 各计划本月合计的目标与已学，本月没有目标也没学过的计划不列
+    pub plans: Vec<PlanDayProgress>,
 }
 
 #[derive(Debug, Clone, Serialize)]

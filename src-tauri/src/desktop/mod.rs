@@ -2,6 +2,7 @@
 
 pub mod float;
 pub mod hotkey;
+pub mod material;
 pub mod reminder;
 pub mod startup;
 #[cfg(target_os = "windows")]
@@ -21,7 +22,8 @@ use crate::error::AppResult;
 pub const TIMER_CHANGED_EVENT: &str = "timer-changed";
 
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    // 主窗口在配置里默认隐藏，先决定是否显示，避免静默启动时窗口闪一下
+    // 主窗口在配置里默认隐藏：先开材质（窗口是透明的），再决定是否显示，避免静默启动时窗口闪一下
+    material::sync(app);
     startup::show_main_window_on_launch(app);
     startup::refresh_autostart(app);
     tray::create(app)?;
@@ -42,9 +44,11 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
             .windows
             .iter()
             .find(|w| w.label == "main")?;
-        WebviewWindowBuilder::from_config(app, config)
+        let window = WebviewWindowBuilder::from_config(app, config)
             .and_then(|builder| builder.build())
-            .ok()
+            .ok()?;
+        material::sync(app);
+        Some(window)
     });
     if let Some(window) = window {
         let _ = window.unminimize();

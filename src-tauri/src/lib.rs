@@ -123,6 +123,8 @@ pub fn run() {
             commands::set_float_passthrough,
             #[cfg(desktop)]
             commands::open_main_window,
+            #[cfg(desktop)]
+            commands::sync_window_material,
         ])
         .build(tauri::generate_context!())
         .expect("启动 Learnis 失败")

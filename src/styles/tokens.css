@@ -82,7 +82,6 @@
   --color-separator: #d2d2d7;
 
   --nav-bg: rgba(245, 245, 247, 0.8);
-  --nav-border: rgba(0, 0, 0, 0.08);
 
   --scrollbar-thumb: rgba(0, 0, 0, 0.22);
   --scrollbar-thumb-hover: rgba(0, 0, 0, 0.36);
@@ -117,11 +116,64 @@
   --color-separator: #424245;
 
   --nav-bg: rgba(22, 22, 23, 0.8);
-  --nav-border: rgba(255, 255, 255, 0.08);
 
   --scrollbar-thumb: rgba(255, 255, 255, 0.22);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
 
   --caption-hover: rgba(255, 255, 255, 0.08);
   --caption-pressed: rgba(255, 255, 255, 0.05);
+}
+
+/*
+ * ---------- 系统材质（#73） ----------
+ * 主窗口开着 Mica / Acrylic 时（<html data-material>，见 src/theme/useWindowMaterial.ts），
+ * 窗口底色按「不透明度」透出材质，卡片和列表是材质上的半透明分层，顶栏融进材质。
+ * --glass：1 = 系统材质本来的样子，0 = 实色窗口、实色卡片。没开材质（其他平台、旧版 Windows）
+ * 或系统关掉「透明效果」时为 0，和以前一样是实色。
+ */
+:root {
+  --glass: 0;
+  --layer-glass: rgba(255, 255, 255, 0.62);
+  --layer-stroke: transparent;
+  /* 卡片、分组列表的底色 */
+  --color-layer: color-mix(
+    in srgb,
+    var(--layer-glass) calc(var(--glass) * 100%),
+    var(--color-bg-elevated)
+  );
+  /* 悬浮胶囊（导航） */
+  --float: rgba(255, 255, 255, 0.72);
+  --float-stroke: rgba(0, 0, 0, 0.06);
+  --float-glint: rgba(255, 255, 255, 0.95);
+  --float-shadow: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --nav-thumb: #ffffff;
+}
+
+:root[data-theme='dark'] {
+  --layer-glass: rgba(255, 255, 255, 0.05);
+  --float: rgba(52, 52, 54, 0.72);
+  --float-stroke: rgba(255, 255, 255, 0.09);
+  --float-glint: rgba(255, 255, 255, 0.12);
+  --float-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --nav-thumb: rgba(255, 255, 255, 0.16);
+}
+
+/* 底色换成 Windows 11 的窗口色，实色时和系统材质的实色衔接 */
+:root[data-material] {
+  --glass: var(--material-glass, 1);
+  --color-bg: #f3f3f3;
+  --layer-stroke: rgba(0, 0, 0, 0.05);
+}
+
+:root[data-material][data-theme='dark'] {
+  --color-bg: #202020;
+  --color-bg-elevated: #2b2b2b;
+  --layer-stroke: rgba(255, 255, 255, 0.07);
+}
+
+/* 系统关掉「透明效果」：材质由系统换成实色，卡片也回到实色 */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-material] {
+    --glass: 0;
+  }
 }

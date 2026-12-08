@@ -22,6 +22,12 @@ export function formatSeconds(totalSeconds: number): string {
   return formatMinutes(Math.floor(Math.max(0, totalSeconds) / 60));
 }
 
+/** 秒 → `3:05`（小时:分钟，月历的本月合计） */
+export function formatHourMinute(totalSeconds: number): string {
+  const minutes = Math.floor(Math.max(0, totalSeconds) / 60);
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 /** 分钟 → 小时数，最多保留 1 位小数：`3.5` / `12` */
 export function formatHours(totalMinutes: number): string {
   const hours = Math.round((Math.max(0, totalMinutes) / 60) * 10) / 10;

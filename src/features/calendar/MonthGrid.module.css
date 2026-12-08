@@ -1,10 +1,9 @@
+/* 月格放在月历页的卡片里（卡片还装着图例），自己不带底色 */
 .grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--space-2);
-  padding: var(--space-5);
-  border-radius: var(--radius-xl);
-  background: var(--color-bg-elevated);
+  padding: var(--space-3) var(--space-3) var(--space-2);
 }
 
 .weekday {
@@ -22,15 +21,16 @@
 .cell {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 92px;
-  padding: var(--space-2) var(--space-1) var(--space-2);
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 72px;
+  padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
   font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
@@ -45,11 +45,9 @@ button.cell:hover {
 }
 
 .top {
-  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 100%;
+  gap: var(--space-1);
 }
 
 .number {
@@ -58,7 +56,7 @@ button.cell:hover {
   min-width: 26px;
   height: 26px;
   border-radius: var(--radius-pill);
-  font-size: var(--text-body);
+  font-size: var(--text-footnote);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -78,19 +76,34 @@ button.cell:hover {
 }
 
 .adjusted {
-  position: absolute;
-  top: 0;
-  left: calc(50% + 14px);
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--status-adjusted);
 }
 
-.ring {
-  margin-top: 2px;
+/* 每个计划一段，长度按当天计划时长分；实心 = 学了，淡色 = 计划了还没学 */
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
 }
 
+.bar i {
+  flex: var(--f);
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 25%, transparent);
+}
+
+.bar b {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--c);
+}
+
+/* 已学 / 目标，颜色跟状态 */
 .amount {
   font-size: 11px;
   font-variant-numeric: tabular-nums;

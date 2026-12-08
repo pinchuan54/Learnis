@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import appIcon from '../../src-tauri/icons/app-icon.svg';
 import { api } from '../api/client';
@@ -20,6 +20,7 @@ import type {
   TimerStyle,
   UpdateInfo,
   UpdateProgress,
+  WindowMaterial,
 } from '../api/types';
 import {
   ArrowUpRightIcon,
@@ -43,6 +44,7 @@ import { rectCenter } from '../lib/themeTransition';
 import { formatDisplayVersion } from '../lib/version';
 import page from '../styles/page.module.css';
 import { useTheme } from '../theme/ThemeContext';
+import { useWindowMaterialOn } from '../theme/useWindowMaterial';
 import styles from './SettingsPage.module.css';
 
 const APPEARANCE_OPTIONS: { value: ThemePreference; label: string }[] = [
@@ -110,7 +112,7 @@ export function SettingsPage() {
           </Link>
         ))}
       </nav>
-      <div>
+      <div key={current.id} className={page.pageIn}>
         <header className={page.header}>
           <h1 className={page.title}>{current.label}</h1>
         </header>
@@ -160,6 +162,7 @@ function AppearanceSettings({ settings, save }: PageProps) {
           })}
         </div>
       </Section>
+      <WindowSection settings={settings} save={save} />
       <Section title="顶部导航" text="窗口顶部导航栏的显示方式。">
         <ul className={styles.group}>
           <SettingRow title="显示应用名称" hint="关闭后左上角只显示 Learnis 的标志">
@@ -173,10 +176,7 @@ function AppearanceSettings({ settings, save }: PageProps) {
       </Section>
       <Section title="月历" text="月历页面的显示方式。">
         <ul className={styles.group}>
-          <SettingRow
-            title="显示图例"
-            hint="在月历下方说明各颜色的含义：达标、多学、进行中、没学够、有调整"
-          >
+          <SettingRow title="显示图例" hint="在月历下方说明各计划的颜色，以及实心和淡色的含义">
             <Switch
               label="显示图例"
               checked={settings.showCalendarLegend}
@@ -186,6 +186,55 @@ function AppearanceSettings({ settings, save }: PageProps) {
         </ul>
       </Section>
     </>
+  );
+}
+
+const WINDOW_MATERIALS: { value: WindowMaterial; label: string }[] = [
+  { value: 'mica', label: 'Mica' },
+  { value: 'acrylic', label: 'Acrylic' },
+];
+
+/** 窗口的系统材质和不透明度（#73）；系统不支持时变淡 */
+function WindowSection({ settings, save }: PageProps) {
+  const on = useWindowMaterialOn();
+  const solid = window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
+  const text = !on
+    ? '需要 Windows 11 22H2 或更新的版本。'
+    : solid
+      ? '系统的「透明效果」关着，窗口是实色。'
+      : '窗口背后透出多少桌面。';
+  return (
+    <Section title="窗口" text={text}>
+      <ul className={styles.group}>
+        <SettingRow
+          title="材质"
+          hint="Mica 取桌面壁纸的颜色，Acrylic 模糊窗口后面的内容"
+          disabled={!on}
+        >
+          <SegmentedControl<WindowMaterial>
+            ariaLabel="材质"
+            options={WINDOW_MATERIALS}
+            value={settings.windowMaterial}
+            onChange={(windowMaterial) => save({ windowMaterial })}
+          />
+        </SettingRow>
+        <SettingRow title="不透明度" disabled={!on}>
+          <RangeField
+            key={settings.windowOpacity}
+            label="不透明度"
+            min={0}
+            max={100}
+            value={settings.windowOpacity}
+            format={(value) => (value === 0 ? '默认' : `${value}%`)}
+            // 拖动时直接预览，松手再保存
+            onPreview={(value) =>
+              document.documentElement.style.setProperty('--material-glass', `${1 - value / 100}`)
+            }
+            onSave={(windowOpacity) => save({ windowOpacity })}
+          />
+        </SettingRow>
+      </ul>
+    </Section>
   );
 }
 
@@ -374,8 +423,11 @@ function FloatSettings({ settings, save }: PageProps) {
             />
           </SettingRow>
           <SettingRow title="大小" hint="也可以在悬浮窗上按住 Ctrl 滚动滚轮">
-            <ScaleField
+            <RangeField
               key={settings.floatScale}
+              label="悬浮窗大小"
+              min={80}
+              max={200}
               value={settings.floatScale}
               onSave={(floatScale) => save({ floatScale })}
             />
@@ -403,9 +455,28 @@ function FloatSettings({ settings, save }: PageProps) {
   );
 }
 
-/** 悬浮窗大小滑块：拖动时只改显示，松手再保存（外面换了值时整个重建，草稿随之清掉） */
-function ScaleField({ value, onSave }: { value: number; onSave: (value: number) => void }) {
+/** 滑块：拖动时只改显示，松手再保存（外面换了值时整个重建，草稿随之清掉） */
+function RangeField({
+  label,
+  min,
+  max,
+  step = 5,
+  value,
+  format = (current) => `${current}%`,
+  onPreview,
+  onSave,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  format?: (value: number) => string;
+  onPreview?: (value: number) => void;
+  onSave: (value: number) => void;
+}) {
   const [draft, setDraft] = useState<number | null>(null);
+  const current = draft ?? value;
   const commit = () => {
     if (draft !== null && draft !== value) onSave(draft);
   };
@@ -413,17 +484,23 @@ function ScaleField({ value, onSave }: { value: number; onSave: (value: number) 
     <div className={styles.range}>
       <input
         type="range"
-        min={80}
-        max={200}
-        step={5}
-        value={draft ?? value}
-        aria-label="悬浮窗大小"
-        onChange={(event) => setDraft(Number(event.target.value))}
+        min={min}
+        max={max}
+        step={step}
+        value={current}
+        aria-label={label}
+        // 已填部分的长度
+        style={{ '--p': `${((current - min) / (max - min)) * 100}%` } as CSSProperties}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          setDraft(next);
+          onPreview?.(next);
+        }}
         onPointerUp={commit}
         onKeyUp={commit}
         onBlur={commit}
       />
-      <span className={styles.rangeValue}>{draft ?? value}%</span>
+      <span className={styles.rangeValue}>{format(current)}</span>
     </div>
   );
 }

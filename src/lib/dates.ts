@@ -92,6 +92,21 @@ export function relativeDayName(key: string, today: string): string | null {
   return null;
 }
 
+/** 某天的称呼：今天 / 明天 / 昨天，其余是日期（导航和当天页的大标题） */
+export function dayName(key: string, today: string): string {
+  return relativeDayName(key, today) ?? formatShortDate(key, today);
+}
+
+/**
+ * 当天页大标题上面的一行：标题是今天 / 明天 / 昨天时写日期和星期；
+ * 标题已经是日期时不再重复，写星期和相隔几天（`星期四 · 2 天后`）
+ */
+export function dayEyebrow(key: string, today: string): string {
+  if (relativeDayName(key, today)) return formatDayLabel(key, today);
+  const diff = diffDays(today, key);
+  return `${WEEKDAY_LONG[weekdayIndex(key)]} · ${Math.abs(diff)} 天${diff > 0 ? '后' : '前'}`;
+}
+
 // ---------- 带时区的时刻 ----------
 
 const offsetFormatters = new Map<string, Intl.DateTimeFormat>();

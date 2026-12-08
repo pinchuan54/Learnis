@@ -29,7 +29,8 @@
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  transition: transform var(--duration-normal) var(--ease-standard);
+  /* 圆点带一点弹性 */
+  transition: transform 320ms var(--ease-spring);
 }
 
 .on .knob {
