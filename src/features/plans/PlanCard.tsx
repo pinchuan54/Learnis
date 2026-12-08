@@ -41,38 +41,40 @@ export function PlanCard({ plan, today, onEdit, onToggleArchive, onDelete }: Pla
         </ProgressRing>
       </div>
 
-      {!plan.archived && today && (
-        <RecentDays
-          seconds={plan.recentSeconds}
-          dailySeconds={daily * 60}
-          today={today}
-          color={color}
-        />
-      )}
+      <div className={styles.body}>
+        {!plan.archived && today && (
+          <RecentDays
+            seconds={plan.recentSeconds}
+            dailySeconds={daily * 60}
+            today={today}
+            color={color}
+          />
+        )}
 
-      <dl className={styles.stats}>
-        <div>
-          <dt>已学</dt>
-          <dd>
-            {formatHours(plan.studiedSeconds / 60)}
-            <span className={styles.of}> / {formatHours(plan.totalMinutes)} 小时</span>
-          </dd>
-        </div>
-        <div>
-          <dt>期限</dt>
-          <dd>
-            {formatShortDate(plan.startDate, today)} – {formatShortDate(plan.endDate, today)}
-          </dd>
-        </div>
-        <div>
-          <dt>每天约</dt>
-          <dd>{formatMinutes(daily)}</dd>
-        </div>
-        <div>
-          <dt>学习日</dt>
-          <dd>{describeWeekdays(plan.studyWeekdays)}</dd>
-        </div>
-      </dl>
+        <dl className={styles.stats}>
+          <div>
+            <dt>已学</dt>
+            <dd>
+              {formatHours(plan.studiedSeconds / 60)}
+              <span className={styles.of}> / {formatHours(plan.totalMinutes)} 小时</span>
+            </dd>
+          </div>
+          <div>
+            <dt>期限</dt>
+            <dd>
+              {formatShortDate(plan.startDate, today)} – {formatShortDate(plan.endDate, today)}
+            </dd>
+          </div>
+          <div>
+            <dt>每天约</dt>
+            <dd>{formatMinutes(daily)}</dd>
+          </div>
+          <div>
+            <dt>学习日</dt>
+            <dd>{describeWeekdays(plan.studyWeekdays)}</dd>
+          </div>
+        </dl>
+      </div>
 
       <div className={styles.actions}>
         {!plan.archived && (
@@ -110,7 +112,7 @@ function RecentDays({
   const max = Math.max(...seconds, dailySeconds, 1);
   const average = seconds.reduce((sum, value) => sum + value, 0) / seconds.length;
   return (
-    <div>
+    <div className={styles.recentBox}>
       <div className={styles.recent} style={{ '--c': color } as CSSProperties}>
         {seconds.map((value, index) => (
           <i

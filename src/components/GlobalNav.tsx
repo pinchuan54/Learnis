@@ -84,7 +84,6 @@ export function GlobalNav() {
               onMouseLeave={(event) => event.currentTarget.blur()}
             >
               <Icon />
-              <span className={styles.linkName}>{name}</span>
             </Link>
           );
         })}

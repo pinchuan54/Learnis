@@ -255,7 +255,7 @@ export interface Settings {
 }
 
 /** 主窗口的系统材质：Mica 取桌面壁纸的颜色，Acrylic 模糊窗口后面的内容 */
-export type WindowMaterial = 'mica' | 'acrylic';
+export type WindowMaterial = 'mica' | 'acrylic' | 'none';
 
 /** 悬浮窗形态：极简 / 翻页 / 小圆表 */
 export type FloatForm = 'minimal' | 'flip' | 'dial';
