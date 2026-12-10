@@ -79,6 +79,90 @@
   color: var(--color-text-secondary);
 }
 
+/* 只有一个计划时摊开的明细 */
+.focus {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-5) var(--space-5);
+}
+
+.focusName {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-callout);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.focusName .legendDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  background: var(--c);
+}
+
+.focusGoal {
+  margin-top: calc(-1 * var(--space-2));
+  font-size: var(--text-footnote);
+  color: var(--color-text-secondary);
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px var(--space-2);
+  font-size: var(--text-footnote);
+  color: var(--color-text-secondary);
+}
+
+.meter b {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter > i {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  overflow: hidden;
+}
+
+.meter > i > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c);
+}
+
+.focusStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-separator);
+}
+
+.focusStats dt {
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--color-text-tertiary);
+}
+
+.focusStats dd {
+  margin: 2px 0 0;
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.focusWide {
+  grid-column: 1 / -1;
+}
+
 .total + .planList {
   margin-top: calc(-1 * var(--space-3));
 }

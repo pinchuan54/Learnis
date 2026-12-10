@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { useClock, useDeletePlan, usePlans, useSetPlanArchived } from '../api/hooks';
 import type { PlanSummary } from '../api/types';
 import { PlusIcon } from '../components/icons';
@@ -10,6 +10,10 @@ import { PlanSheet } from '../features/plans/PlanSheet';
 import blocks from '../styles/blocks.module.css';
 import page from '../styles/page.module.css';
 import styles from './PlansPage.module.css';
+
+/** 按卡片个数排：一个占满整行，两个、四个两列，其余三列（窗口窄了自动换行） */
+const gridStyle = (count: number) =>
+  ({ '--cols': count === 4 ? 2 : Math.min(count, 3) }) as CSSProperties;
 
 /** 计划页：查看、新建、编辑、归档、删除计划 */
 export function PlansPage() {
@@ -70,7 +74,11 @@ export function PlansPage() {
           </section>
         )}
 
-        {active.length > 0 && <div className={styles.grid}>{active.map(renderCard)}</div>}
+        {active.length > 0 && (
+          <div className={styles.grid} style={gridStyle(active.length)}>
+            {active.map(renderCard)}
+          </div>
+        )}
 
         {archived.length > 0 && (
           <section className={styles.archived}>
@@ -78,7 +86,9 @@ export function PlansPage() {
               <h2 className={blocks.sectionTitle}>已归档</h2>
               <span className={blocks.sectionNote}>保留学习记录，不再产生新的每日目标</span>
             </div>
-            <div className={styles.grid}>{archived.map(renderCard)}</div>
+            <div className={styles.grid} style={gridStyle(archived.length)}>
+              {archived.map(renderCard)}
+            </div>
           </section>
         )}
 

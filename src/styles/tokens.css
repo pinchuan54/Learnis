@@ -126,7 +126,7 @@
 
 /*
  * ---------- 系统材质（#73） ----------
- * 主窗口开着 Mica / Acrylic 时（<html data-material>，见 src/theme/useWindowMaterial.ts），
+ * 主窗口开着 Mica / Acrylic 或「无」时（<html data-material>，见 src/theme/useWindowMaterial.ts），
  * 窗口底色按「不透明度」透出材质，卡片和列表是材质上的半透明分层，顶栏融进材质。
  * --glass：1 = 系统材质本来的样子，0 = 实色窗口、实色卡片。没开材质（其他平台、旧版 Windows）
  * 或系统关掉「透明效果」时为 0，和以前一样是实色。
@@ -171,9 +171,9 @@
   --layer-stroke: rgba(255, 255, 255, 0.07);
 }
 
-/* 系统关掉「透明效果」：材质由系统换成实色，卡片也回到实色 */
+/* 系统关掉「透明效果」：材质由系统换成实色，卡片也回到实色；「无」是窗口自己透明，照样透 */
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-material] {
+  :root[data-material]:not([data-material='none']) {
     --glass: 0;
   }
 }

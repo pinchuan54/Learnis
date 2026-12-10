@@ -1,6 +1,6 @@
 [package]
 name = "learnis"
-version = "0.3.3"
+version = "0.3.5"
 description = "本地学习计划与计时软件"
 authors = ["pinchuan54", "Claude"]
 license = "MIT"
@@ -43,6 +43,7 @@ notify-rust = { version = "4.19.0", default-features = false }
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
+  "Win32_UI_Controls",
   "Win32_UI_WindowsAndMessaging",
 ] }
 

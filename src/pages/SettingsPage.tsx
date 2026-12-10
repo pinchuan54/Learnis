@@ -39,6 +39,7 @@ import { Switch } from '../components/ui/Switch';
 import { useToast } from '../components/ui/toast/ToastContext';
 import { describeProgress } from '../features/update/progress';
 import { useUpdater } from '../features/update/useUpdater';
+import { inTauri } from '../lib/platform';
 import type { ThemePreference } from '../lib/theme';
 import { rectCenter } from '../lib/themeTransition';
 import { formatDisplayVersion } from '../lib/version';
@@ -192,24 +193,26 @@ function AppearanceSettings({ settings, save }: PageProps) {
 const WINDOW_MATERIALS: { value: WindowMaterial; label: string }[] = [
   { value: 'mica', label: 'Mica' },
   { value: 'acrylic', label: 'Acrylic' },
+  { value: 'none', label: '无' },
 ];
 
-/** 窗口的系统材质和不透明度（#73）；系统不支持时变淡 */
+/** 窗口的材质和不透明度（#73、#78）；系统不支持时不透明度变淡 */
 function WindowSection({ settings, save }: PageProps) {
   const on = useWindowMaterialOn();
+  const system = settings.windowMaterial !== 'none';
   const solid = window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
   const text = !on
-    ? '需要 Windows 11 22H2 或更新的版本。'
-    : solid
-      ? '系统的「透明效果」关着，窗口是实色。'
+    ? 'Mica 和 Acrylic 需要 Windows 11 22H2 或更新的版本，可以选「无」直接透出桌面。'
+    : system && solid
+      ? '系统的「透明效果」关着，Mica 和 Acrylic 是实色；选「无」可以直接透出桌面。'
       : '窗口背后透出多少桌面。';
   return (
     <Section title="窗口" text={text}>
       <ul className={styles.group}>
         <SettingRow
           title="材质"
-          hint="Mica 取桌面壁纸的颜色，Acrylic 模糊窗口后面的内容"
-          disabled={!on}
+          hint="Mica 取桌面壁纸的颜色，Acrylic 模糊窗口后面的内容，「无」不模糊、直接透出桌面"
+          disabled={!inTauri}
         >
           <SegmentedControl<WindowMaterial>
             ariaLabel="材质"
@@ -225,7 +228,7 @@ function WindowSection({ settings, save }: PageProps) {
             min={0}
             max={100}
             value={settings.windowOpacity}
-            format={(value) => (value === 0 ? '默认' : `${value}%`)}
+            format={(value) => (value === 0 && system ? '默认' : `${value}%`)}
             // 拖动时直接预览，松手再保存
             onPreview={(value) =>
               document.documentElement.style.setProperty('--material-glass', `${1 - value / 100}`)

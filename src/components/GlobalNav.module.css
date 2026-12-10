@@ -136,18 +136,11 @@
   transition-delay: 750ms;
 }
 
-/* 胶囊里的一项：当前页图标旁伸出名称，其他页只有图标 */
+/* 胶囊里的一项：只有图标，名称在悬停提示里 */
 .links .link {
   z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: auto;
+  width: 40px;
   height: 32px;
-  padding: 0 11px;
-  font-size: var(--text-footnote);
-  font-weight: 500;
-  text-decoration: none;
 }
 
 .links .link:hover,
@@ -157,26 +150,6 @@
 
 .links .link::after {
   top: calc(100% + var(--space-3));
-}
-
-/* 当前页已经写着名称，不再弹提示 */
-.links .link[aria-current]::after {
-  display: none;
-}
-
-.linkName {
-  max-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  opacity: 0;
-  transition:
-    max-width 420ms var(--ease-spring),
-    opacity 200ms var(--ease-standard);
-}
-
-[aria-current] > .linkName {
-  max-width: 5em;
-  opacity: 1;
 }
 
 .trailing {
