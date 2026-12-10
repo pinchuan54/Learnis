@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use chrono::{Duration, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use super::Ctx;
 use super::allocation::{ALL_WEEKDAYS, distribute, study_days};
-use super::corrections;
 use super::model::{AllocationPreview, Plan, PlanInput, PlanSummary};
+use super::{corrections, sessions};
 use crate::error::{AppError, AppResult};
 use crate::time::{format_date, parse_date};
 
@@ -119,7 +119,10 @@ pub fn list(conn: &Connection, include_archived: bool) -> AppResult<Vec<Plan>> {
     Ok(plans)
 }
 
-/// 计划列表 + 累计学习时长
+/// 计划卡片上的柱状图看最近几天
+const RECENT_DAYS: i64 = 14;
+
+/// 计划列表 + 累计学习时长 + 最近 14 天每天学了多久
 pub fn list_summaries(
     conn: &Connection,
     ctx: &Ctx,
@@ -134,6 +137,11 @@ pub fn list_summaries(
         .collect::<rusqlite::Result<_>>()?;
     // 累计时长 = 学习记录 + 手动修正
     let corrections = corrections::total_by_plan(conn)?;
+    let recent_days: Vec<NaiveDate> = (0..RECENT_DAYS)
+        .rev()
+        .map(|back| ctx.today - Duration::days(back))
+        .collect();
+    let recent = sessions::studied_by_plan_day(conn, ctx, recent_days[0], ctx.today)?;
 
     plans
         .into_iter()
@@ -144,10 +152,15 @@ pub fn list_summaries(
             let studied_seconds = (studied.get(&plan.id).copied().unwrap_or(0) / 1000
                 + corrections.get(&plan.id).copied().unwrap_or(0))
             .max(0);
+            let recent_seconds = recent_days
+                .iter()
+                .map(|date| recent.get(&(plan.id, *date)).copied().unwrap_or(0))
+                .collect();
             Ok(PlanSummary {
                 plan,
                 studied_seconds,
                 study_day_count,
+                recent_seconds,
             })
         })
         .collect()
@@ -339,6 +352,32 @@ pub(crate) fn sample_input(total_minutes: i64, start: &str, end: &str) -> PlanIn
 mod tests {
     use super::*;
     use crate::domain::testing::{conn, ctx_at};
+
+    #[test]
+    fn summaries_include_last_14_days() {
+        let mut conn = conn();
+        let plan = create(
+            &mut conn,
+            &ctx_at("2026-11-01", 9),
+            &sample_input(600, "2026-11-01", "2026-11-30"),
+        )
+        .unwrap();
+        // 11 月 1 日在 14 天之外；2 日学 1 小时，15 日（今天）正在计时 30 分钟
+        for (date, hours) in [("2026-11-01", 2), ("2026-11-02", 1)] {
+            sessions::start(&conn, &ctx_at(date, 9), plan.id).unwrap();
+            sessions::stop(&conn, &ctx_at(date, 9 + hours)).unwrap();
+        }
+        sessions::start(&conn, &ctx_at("2026-11-15", 9), plan.id).unwrap();
+        let mut now = ctx_at("2026-11-15", 9);
+        now.now_ms += 30 * 60 * 1000;
+
+        let summary = &list_summaries(&conn, &now, false).unwrap()[0];
+        let mut expected = vec![0; 14];
+        expected[0] = 3600;
+        expected[13] = 1800;
+        assert_eq!(summary.recent_seconds, expected);
+        assert_eq!(summary.studied_seconds, 3 * 3600 + 1800);
+    }
 
     #[test]
     fn create_distributes_total_over_study_days() {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatHours, formatMinutes, formatPercent, formatSeconds } from './format';
+import {
+  formatClock,
+  formatHourMinute,
+  formatHours,
+  formatMinutes,
+  formatPercent,
+  formatSeconds,
+} from './format';
 
 describe('format', () => {
   it('formatClock', () => {
@@ -25,6 +32,12 @@ describe('format', () => {
     expect(formatHours(90)).toBe('1.5');
     expect(formatHours(120)).toBe('2');
     expect(formatHours(60_000)).toBe('1000');
+  });
+
+  it('formatHourMinute', () => {
+    expect(formatHourMinute(0)).toBe('0:00');
+    expect(formatHourMinute(3 * 3600 + 5 * 60 + 59)).toBe('3:05');
+    expect(formatHourMinute(125 * 3600)).toBe('125:00');
   });
 
   it('formatPercent', () => {

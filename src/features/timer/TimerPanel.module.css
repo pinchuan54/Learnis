@@ -5,7 +5,8 @@
   gap: var(--space-8);
   padding: var(--space-10) var(--space-10);
   border-radius: var(--radius-xl);
-  background: var(--color-bg-elevated);
+  background: var(--color-layer);
+  box-shadow: inset 0 0 0 1px var(--layer-stroke);
 }
 
 .dial {

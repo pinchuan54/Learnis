@@ -37,6 +37,8 @@ export interface PlanSummary extends Plan {
   /** 累计学习时长（含超额和正在进行的计时） */
   studiedSeconds: number;
   studyDayCount: number;
+  /** 最近 14 天（到今天为止，从早到晚）每天的学习秒数 */
+  recentSeconds: number[];
 }
 
 export interface AllocationPreview {
@@ -164,6 +166,8 @@ export interface DayCell {
   adjusted: boolean;
   pendingMinutes: number;
   status: DayStatus;
+  /** 当天各计划的目标与已学（顺序同计划列表） */
+  plans: PlanDayProgress[];
 }
 
 export interface MonthOverview {
@@ -171,6 +175,8 @@ export interface MonthOverview {
   month: number;
   today: string;
   days: DayCell[];
+  /** 各计划本月合计的目标与已学，本月没有目标也没学过的计划不列 */
+  plans: PlanDayProgress[];
 }
 
 /** 手动修正：在计时器上拖动调整的学习时长，每个计划每天一笔净值 */
@@ -243,7 +249,13 @@ export interface Settings {
   floatDim: boolean;
   /** 锁定位置，拖不动 */
   floatLocked: boolean;
+  windowMaterial: WindowMaterial;
+  /** 窗口不透明度，百分比：0 是系统材质本来的样子，100 完全不透明 */
+  windowOpacity: number;
 }
+
+/** 主窗口的系统材质：Mica 取桌面壁纸的颜色，Acrylic 模糊窗口后面的内容 */
+export type WindowMaterial = 'mica' | 'acrylic';
 
 /** 悬浮窗形态：极简 / 翻页 / 小圆表 */
 export type FloatForm = 'minimal' | 'flip' | 'dial';

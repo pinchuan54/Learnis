@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addDays,
   dateKeyOf,
+  dayEyebrow,
+  dayName,
   diffDays,
   formatDayLabel,
   formatTimeOfDay,
@@ -47,6 +49,14 @@ describe('日期运算', () => {
     expect(formatDayLabel('2027-01-01', '2026-11-13')).toBe('2027年1月1日 星期五');
     expect(relativeDayName('2026-11-14', '2026-11-13')).toBe('明天');
     expect(relativeDayName('2026-11-20', '2026-11-13')).toBeNull();
+  });
+
+  it('当天页的标题和抬头不重复日期', () => {
+    expect(dayName('2026-11-12', '2026-11-13')).toBe('昨天');
+    expect(dayName('2026-11-20', '2026-11-13')).toBe('11月20日');
+    expect(dayEyebrow('2026-11-13', '2026-11-13')).toBe('11月13日 星期五');
+    expect(dayEyebrow('2026-11-15', '2026-11-13')).toBe('星期日 · 2 天后');
+    expect(dayEyebrow('2026-11-06', '2026-11-13')).toBe('星期五 · 7 天前');
   });
 });
 

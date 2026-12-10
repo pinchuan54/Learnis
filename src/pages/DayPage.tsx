@@ -8,7 +8,7 @@ import { PlanDayList } from '../features/day/PlanDayList';
 import { SessionSection } from '../features/day/SessionSection';
 import { TodoSection } from '../features/day/TodoSection';
 import { TimerPanel } from '../features/timer/TimerPanel';
-import { addDays, formatDayLabel, formatShortDate, relativeDayName } from '../lib/dates';
+import { addDays, dayEyebrow, dayName } from '../lib/dates';
 import { formatMinutes, formatSeconds } from '../lib/format';
 import blocks from '../styles/blocks.module.css';
 import page from '../styles/page.module.css';
@@ -32,7 +32,6 @@ export function DayPage() {
   const isToday = date === today;
   const plans = allPlans ?? [];
   const activePlans = plans.filter((plan) => !plan.archived);
-  const relative = relativeDayName(date, today);
   const target = day?.plans.reduce((sum, entry) => sum + entry.targetMinutes, 0) ?? 0;
   const studied = day?.plans.reduce((sum, entry) => sum + entry.studiedSeconds, 0) ?? 0;
   const goTo = (key: string) => navigate(key === today ? '/today' : `/day/${key}`);
@@ -41,8 +40,8 @@ export function DayPage() {
     <div className={page.page}>
       <header className={`${page.header} ${page.headerWithActions}`}>
         <div className={page.headerText}>
-          <p className={page.eyebrow}>{formatDayLabel(date, today)}</p>
-          <h1 className={page.title}>{relative ?? formatShortDate(date)}</h1>
+          <p className={page.eyebrow}>{dayEyebrow(date, today)}</p>
+          <h1 className={page.title}>{dayName(date, today)}</h1>
           {day && (
             <p className={page.subtitle}>
               {target > 0
@@ -54,11 +53,13 @@ export function DayPage() {
           )}
         </div>
         <div className={page.headerActions}>
+          {!isToday && (
+            <Button className={page.back} onClick={() => goTo(today)}>
+              回到今天
+            </Button>
+          )}
           <Button iconOnly aria-label="前一天" onClick={() => goTo(addDays(date, -1))}>
             <ChevronLeftIcon />
-          </Button>
-          <Button disabled={isToday} onClick={() => goTo(today)}>
-            今天
           </Button>
           <Button iconOnly aria-label="后一天" onClick={() => goTo(addDays(date, 1))}>
             <ChevronRightIcon />

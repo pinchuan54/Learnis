@@ -133,6 +133,8 @@ export const api = {
   setFloatPassthrough: (on: boolean) => call<void>('set_float_passthrough', { on }),
   /** 回到主窗口（悬浮窗照旧开着） */
   openMainWindow: () => call<void>('open_main_window'),
+  /** 按设置给主窗口开系统材质，返回是否开成了 */
+  syncWindowMaterial: () => call<boolean>('sync_window_material'),
 
   // 关于与更新
   openProjectPage: () => call<void>('open_project_page'),

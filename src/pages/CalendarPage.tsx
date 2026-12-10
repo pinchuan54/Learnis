@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useClock, useMonth, usePlans, useSettings } from '../api/hooks';
+import type { MonthOverview, PlanSummary } from '../api/types';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../components/icons';
 import { Button } from '../components/ui/Button';
 import { ProgressRing } from '../components/ui/ProgressRing';
 import { PendingPanel } from '../features/adjust/PendingPanel';
 import { MonthGrid } from '../features/calendar/MonthGrid';
-import { LEGEND } from '../features/calendar/statusColors';
 import { PlanSheet } from '../features/plans/PlanSheet';
 import { formatMonthTitle, parseDateKey, shiftMonth } from '../lib/dates';
-import { formatHours } from '../lib/format';
+import { formatHourMinute, formatHours, formatPercent, formatSeconds } from '../lib/format';
+import { planColorVar } from '../lib/planColors';
+import blocks from '../styles/blocks.module.css';
 import page from '../styles/page.module.css';
 import styles from './CalendarPage.module.css';
 
@@ -18,6 +20,7 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const { data: clock } = useClock();
   const { data: plans } = usePlans();
+  const { data: allPlans } = usePlans(true);
   const { data: settings } = useSettings();
   const [view, setView] = useState<{ year: number; month: number } | null>(null);
   const [creating, setCreating] = useState(false);
@@ -54,15 +57,17 @@ export function CalendarPage() {
         </div>
         {current && (
           <div className={page.headerActions}>
+            {!isCurrentMonth && (
+              <Button className={page.back} onClick={() => setView(null)}>
+                回到本月
+              </Button>
+            )}
             <Button
               iconOnly
               aria-label="上个月"
               onClick={() => setView(shiftMonth(current.year, current.month, -1))}
             >
               <ChevronLeftIcon />
-            </Button>
-            <Button disabled={Boolean(isCurrentMonth)} onClick={() => setView(null)}>
-              本月
             </Button>
             <Button
               iconOnly
@@ -99,23 +104,115 @@ export function CalendarPage() {
       ) : (
         <>
           <PendingPanel compact />
-          {overview && (
-            <MonthGrid overview={overview} onSelect={(date) => navigate(`/day/${date}`)} />
-          )}
-          {settings?.showCalendarLegend && (
-            <ul className={styles.legend} aria-label="图例">
-              {LEGEND.map((item) => (
-                <li key={item.label}>
-                  <span className={styles.legendDot} style={{ background: item.color }} />
-                  {item.label}
-                </li>
-              ))}
-            </ul>
+          {overview && allPlans && (
+            <section className={styles.layout}>
+              <div className={styles.card}>
+                <MonthGrid
+                  overview={overview}
+                  plans={allPlans}
+                  onSelect={(date) => navigate(date === overview.today ? '/today' : `/day/${date}`)}
+                />
+                {settings?.showCalendarLegend && (
+                  <ul className={styles.legend} aria-label="图例">
+                    {overview.plans.map(({ planId }) => {
+                      const plan = allPlans.find((item) => item.id === planId);
+                      return (
+                        plan && (
+                          <li key={planId}>
+                            <span
+                              className={styles.legendDot}
+                              style={{ background: planColorVar(plan.color) }}
+                            />
+                            {plan.name}
+                          </li>
+                        )
+                      );
+                    })}
+                    <li>
+                      <span
+                        className={styles.legendDot}
+                        style={{ background: 'var(--status-adjusted)' }}
+                      />
+                      有调整
+                    </li>
+                    <li className={styles.legendNote}>实心：已学 · 淡色：还没学</li>
+                  </ul>
+                )}
+              </div>
+              <MonthStats
+                overview={overview}
+                plans={allPlans}
+                label={isCurrentMonth ? '本月' : `${overview.month}月`}
+              />
+            </section>
           )}
         </>
       )}
 
       <PlanSheet open={creating} onClose={() => setCreating(false)} />
     </div>
+  );
+}
+
+/** 月历右边：这个月学了多久，各计划学了多久、完成了多少；只有一个计划时并进同一张卡片 */
+function MonthStats({
+  overview,
+  plans,
+  label,
+}: {
+  overview: MonthOverview;
+  plans: PlanSummary[];
+  label: string;
+}) {
+  const studied = overview.days.reduce((sum, cell) => sum + cell.studiedSeconds, 0);
+  const rows = overview.plans.flatMap(({ planId, studiedSeconds }) => {
+    const plan = plans.find((item) => item.id === planId);
+    return plan ? [{ plan, studiedSeconds }] : [];
+  });
+  const single = rows.length === 1;
+
+  return (
+    <div className={styles.side}>
+      <div className={styles.card}>
+        <h2 className={styles.cardTitle}>{label}</h2>
+        <p className={styles.total}>
+          {formatHourMinute(studied)} <small>小时</small>
+        </p>
+        {single && (
+          <ul className={styles.planList}>
+            <PlanRow plan={rows[0].plan} />
+          </ul>
+        )}
+      </div>
+      {rows.length > 1 && (
+        <div className={styles.card}>
+          <h2 className={styles.cardTitle}>各计划</h2>
+          <ul className={styles.planList}>
+            {rows.map(({ plan, studiedSeconds }) => (
+              <PlanRow
+                key={plan.id}
+                plan={plan}
+                meta={`${label} ${formatSeconds(studiedSeconds)} · `}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 一个计划：名字，下面是（这个月学了多久 ·）完成度 */
+function PlanRow({ plan, meta = '' }: { plan: PlanSummary; meta?: string }) {
+  return (
+    <li className={styles.planRow}>
+      <span className={styles.legendDot} style={{ background: planColorVar(plan.color) }} />
+      <span className={blocks.rowMain}>
+        <span className={blocks.rowTitle}>{plan.name}</span>
+        <span className={blocks.rowMeta}>
+          {meta}完成 {formatPercent(plan.studiedSeconds / (plan.totalMinutes * 60))}
+        </span>
+      </span>
+    </li>
   );
 }

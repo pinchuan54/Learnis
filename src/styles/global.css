@@ -19,7 +19,8 @@ body {
   font-size: var(--text-body);
   line-height: 1.47;
   color: var(--color-text);
-  background: var(--color-bg);
+  /* 开着系统材质时按不透明度透出材质（见 tokens.css），否则是实色 */
+  background: color-mix(in srgb, var(--color-bg) calc((1 - var(--glass)) * 100%), transparent);
   overflow: hidden;
   cursor: default;
   -webkit-font-smoothing: antialiased;
@@ -53,6 +54,41 @@ nav a svg {
 nav a:active svg {
   transform: scale(0.8);
   transition: transform 100ms var(--ease-standard);
+}
+
+/* 悬停明细（月格、计划卡片的柱子）：鼠标停一会儿在上方显示 data-tip 的内容，可以多行 */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + var(--space-2));
+  left: 50%;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--control-thumb-shadow);
+  color: var(--color-text);
+  font-size: var(--text-caption);
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre;
+  opacity: 0;
+  translate: -50% 4px;
+  pointer-events: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    translate var(--duration-fast) var(--ease-standard);
+}
+
+[data-tip]:hover::after {
+  opacity: 1;
+  translate: -50% 0;
+  transition-delay: 300ms;
 }
 
 /* 细滚动条，接近 macOS 的叠加样式 */

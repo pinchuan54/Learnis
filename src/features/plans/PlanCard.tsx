@@ -1,9 +1,10 @@
+import type { CSSProperties } from 'react';
 import type { PlanSummary } from '../../api/types';
 import { PencilIcon } from '../../components/icons';
 import { Button } from '../../components/ui/Button';
 import { ProgressRing } from '../../components/ui/ProgressRing';
-import { formatShortDate } from '../../lib/dates';
-import { formatHours, formatMinutes, formatPercent } from '../../lib/format';
+import { addDays, formatShortDate } from '../../lib/dates';
+import { formatHours, formatMinutes, formatPercent, formatSeconds } from '../../lib/format';
 import { planColorVar } from '../../lib/planColors';
 import { describeWeekdays } from '../../lib/weekdays';
 import styles from './PlanCard.module.css';
@@ -39,6 +40,15 @@ export function PlanCard({ plan, today, onEdit, onToggleArchive, onDelete }: Pla
           <span className={styles.percent}>{formatPercent(progress)}</span>
         </ProgressRing>
       </div>
+
+      {!plan.archived && today && (
+        <RecentDays
+          seconds={plan.recentSeconds}
+          dailySeconds={daily * 60}
+          today={today}
+          color={color}
+        />
+      )}
 
       <dl className={styles.stats}>
         <div>
@@ -79,5 +89,44 @@ export function PlanCard({ plan, today, onEdit, onToggleArchive, onDelete }: Pla
         </Button>
       </div>
     </article>
+  );
+}
+
+/**
+ * 最近 14 天每天学了多少，按计划颜色；没学的那天只留一小截灰。
+ * 高度相对这几天里最多的一天（至少按每天的计划时长算，学得少时柱子也矮），鼠标停上去看日期和时长
+ */
+function RecentDays({
+  seconds,
+  dailySeconds,
+  today,
+  color,
+}: {
+  seconds: number[];
+  dailySeconds: number;
+  today: string;
+  color: string;
+}) {
+  const max = Math.max(...seconds, dailySeconds, 1);
+  const average = seconds.reduce((sum, value) => sum + value, 0) / seconds.length;
+  return (
+    <div>
+      <div className={styles.recent} style={{ '--c': color } as CSSProperties}>
+        {seconds.map((value, index) => (
+          <i
+            key={index}
+            className={value > 0 ? undefined : styles.zero}
+            style={{ height: `${Math.max(8, (value / max) * 100)}%` }}
+            data-tip={[
+              formatShortDate(addDays(today, index - seconds.length + 1), today),
+              value > 0 ? formatSeconds(value) : '没学',
+            ].join('\n')}
+          />
+        ))}
+      </div>
+      <p className={styles.recentNote}>
+        最近 {seconds.length} 天，平均每天 {formatSeconds(average)}
+      </p>
+    </div>
   );
 }

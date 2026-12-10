@@ -28,6 +28,7 @@ export const queryKeys = {
   timer: ['timer'] as const,
   countdownReminder: ['countdownReminder'] as const,
   pending: ['pending'] as const,
+  windowMaterial: ['windowMaterial'] as const,
 } satisfies Record<string, QueryKey | ((...args: never[]) => QueryKey)>;
 
 // ---------- 查询 ----------

@@ -49,6 +49,9 @@
   --input-border: #d2d2d7;
   --switch-on: #34c759;
   --focus-ring: rgba(0, 113, 227, 0.3);
+  /* 滑块：已填部分和圆钮是浅蓝，圆钮外圈一道描边 */
+  --range-fill: #84b4e6;
+  --range-ring: #ffffff;
   --backdrop: rgba(0, 0, 0, 0.32);
   --sheet-shadow: 0 24px 64px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
 }
@@ -60,6 +63,8 @@
   --input-border: #424245;
   --switch-on: #30d158;
   --focus-ring: rgba(41, 151, 255, 0.4);
+  --range-fill: #9cc2e8;
+  --range-ring: #3a3a3c;
   --backdrop: rgba(0, 0, 0, 0.55);
   --sheet-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
 }

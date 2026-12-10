@@ -87,6 +87,14 @@ pub fn month(conn: &Connection, ctx: &Ctx, year: i32, month: u32) -> AppResult<M
     let studied = sessions::studied_by_plan_day(conn, ctx, first, last)?;
 
     let mut days = Vec::new();
+    let mut totals: Vec<PlanDayProgress> = plans
+        .iter()
+        .map(|plan| PlanDayProgress {
+            plan_id: plan.id,
+            target_minutes: 0,
+            studied_seconds: 0,
+        })
+        .collect();
     let mut date = first;
     while date <= last {
         let mut cell = DayCell {
@@ -97,8 +105,9 @@ pub fn month(conn: &Connection, ctx: &Ctx, year: i32, month: u32) -> AppResult<M
             adjusted: false,
             pending_minutes: 0,
             status: DayStatus::Rest,
+            plans: Vec::new(),
         };
-        for plan in &plans {
+        for (plan, total) in plans.iter().zip(&mut totals) {
             let entry = ledger.get(&(plan.id, date)).copied().unwrap_or_default();
             let target = effective_target(plan, &entry, date, ctx.today);
             let seconds = studied.get(&(plan.id, date)).copied().unwrap_or(0);
@@ -112,6 +121,13 @@ pub fn month(conn: &Connection, ctx: &Ctx, year: i32, month: u32) -> AppResult<M
             if date < ctx.today && !plan.archived {
                 cell.pending_minutes += shortfall_minutes(target, seconds);
             }
+            cell.plans.push(PlanDayProgress {
+                plan_id: plan.id,
+                target_minutes: target,
+                studied_seconds: seconds,
+            });
+            total.target_minutes += target;
+            total.studied_seconds += seconds;
         }
         cell.status = day_status(
             cell.target_minutes,
@@ -129,6 +145,10 @@ pub fn month(conn: &Connection, ctx: &Ctx, year: i32, month: u32) -> AppResult<M
         month,
         today: format_date(ctx.today),
         days,
+        plans: totals
+            .into_iter()
+            .filter(|total| total.target_minutes > 0 || total.studied_seconds > 0)
+            .collect(),
     })
 }
 
@@ -343,6 +363,50 @@ mod tests {
         assert_eq!(overview.days[2].pending_minutes, 0);
         // 期限之外没有计划
         assert_eq!(overview.days[15].plan_count, 0);
+    }
+
+    #[test]
+    fn month_overview_lists_each_plan() {
+        let mut conn = conn();
+        let start = ctx_at("2026-11-01", 0);
+        let ae = create(
+            &mut conn,
+            &start,
+            &sample_input(600, "2026-11-01", "2026-11-10"),
+        )
+        .unwrap();
+        let sketch = create(
+            &mut conn,
+            &start,
+            &sample_input(300, "2026-11-03", "2026-11-07"),
+        )
+        .unwrap();
+        // 一个本月没有安排的计划不列进合计
+        create(
+            &mut conn,
+            &start,
+            &sample_input(60, "2026-12-01", "2026-12-01"),
+        )
+        .unwrap();
+        sessions::start(&conn, &ctx_at("2026-11-03", 9), sketch.id).unwrap();
+        sessions::stop(&conn, &ctx_at("2026-11-03", 11)).unwrap();
+
+        let overview = month(&conn, &ctx_at("2026-11-04", 12), 2026, 11).unwrap();
+        let progress = |plan_id, target_minutes, studied_seconds| PlanDayProgress {
+            plan_id,
+            target_minutes,
+            studied_seconds,
+        };
+        assert_eq!(overview.days[0].plans, [progress(ae.id, 60, 0)]);
+        assert_eq!(
+            overview.days[2].plans,
+            [progress(ae.id, 60, 0), progress(sketch.id, 60, 7200)]
+        );
+        assert!(overview.days[15].plans.is_empty());
+        assert_eq!(
+            overview.plans,
+            [progress(ae.id, 600, 0), progress(sketch.id, 300, 7200)]
+        );
     }
 
     #[test]
