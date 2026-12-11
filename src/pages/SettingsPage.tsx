@@ -292,6 +292,32 @@ function TimerSettings({ settings, save }: PageProps) {
               ))}
             </select>
           </SettingRow>
+          <SettingRow
+            title="离开时自动暂停"
+            hint="计时中离开电脑，计时停在离开的那一刻；回来后选择这段时间保留还是扣除"
+          >
+            <Switch
+              label="离开时自动暂停"
+              checked={settings.awayPause}
+              onChange={(awayPause) => save({ awayPause })}
+            />
+          </SettingRow>
+          <SettingRow
+            title="多久没动算离开"
+            hint="键盘鼠标这么久没动就算离开，锁屏 1 分钟也算。常看网课可以调长"
+            disabled={!settings.awayPause}
+          >
+            <RangeField
+              key={settings.awayMinutes}
+              label="多久没动算离开"
+              min={3}
+              max={60}
+              step={1}
+              value={settings.awayMinutes}
+              format={(value) => `${value} 分钟`}
+              onSave={(awayMinutes) => save({ awayMinutes })}
+            />
+          </SettingRow>
         </ul>
       </Section>
 

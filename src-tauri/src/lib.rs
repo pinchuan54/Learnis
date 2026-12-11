@@ -110,6 +110,10 @@ pub fn run() {
             #[cfg(desktop)]
             commands::answer_countdown_reminder,
             #[cfg(desktop)]
+            commands::get_away,
+            #[cfg(desktop)]
+            commands::answer_away,
+            #[cfg(desktop)]
             commands::get_autostart,
             #[cfg(desktop)]
             commands::set_autostart,

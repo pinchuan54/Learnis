@@ -101,9 +101,50 @@ pub fn stop_if_running(conn: &Connection, ctx: &Ctx, session_id: i64) -> AppResu
     }
 }
 
+/// 把正在进行的计时停在较早的时刻 `at`（离开电脑、断档开始的时候），不早于计时开始；
+/// 返回停下的计时，没有计时或不足 1 秒时为 `None`
+pub fn stop_at(conn: &Connection, ctx: &Ctx, at: i64) -> AppResult<Option<Session>> {
+    let Some(session) = running(conn)? else {
+        return Ok(None);
+    };
+    stop(
+        conn,
+        &Ctx::new(at.clamp(session.start_at, ctx.now_ms), ctx.tz),
+    )
+}
+
+/// 保留离开的时间：把停在离开处的那次计时重新接上，从开始一直算到现在，接着计时。
+/// 之后有了别的记录（开始了新的计时、补录了离开期间的时间）就不能接上。
+pub fn resume(conn: &Connection, ctx: &Ctx, id: i64) -> AppResult<Session> {
+    let session = get(conn, id)?;
+    let Some(end_at) = session.end_at else {
+        return Ok(session);
+    };
+    if plans::get(conn, session.plan_id)?.archived {
+        return Err(AppError::invalid("计划已归档，不能计时"));
+    }
+    let later: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM sessions WHERE id != ?1 AND COALESCE(end_at, ?2) > ?3 LIMIT 1",
+            params![id, ctx.now_ms, end_at],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if later.is_some() {
+        return Err(AppError::conflict(
+            "之后已有别的学习记录，不能保留离开的时间",
+        ));
+    }
+    conn.execute(
+        "UPDATE sessions SET end_at = NULL, alive_at = ?1, updated_at = ?1 WHERE id = ?2",
+        params![ctx.now_ms, id],
+    )?;
+    get(conn, id)
+}
+
 /// 计时心跳，由计时监视每秒调用：给正在进行的计时记下「还在走」的时刻。
-/// 心跳断开太久时，把计时停在最后一次心跳处，返回停下的时刻。
-pub fn keep_alive(conn: &Connection, ctx: &Ctx) -> AppResult<Option<i64>> {
+/// 心跳断开太久时，把计时停在最后一次心跳处，返回停下的计时。
+pub fn keep_alive(conn: &Connection, ctx: &Ctx) -> AppResult<Option<Session>> {
     let alive_at: Option<Option<i64>> = conn
         .query_row(
             "SELECT alive_at FROM sessions WHERE end_at IS NULL",
@@ -113,10 +154,7 @@ pub fn keep_alive(conn: &Connection, ctx: &Ctx) -> AppResult<Option<i64>> {
         .optional()?;
     match alive_at {
         None => Ok(None),
-        Some(Some(at)) if ctx.now_ms - at > STALE_MS => {
-            stop(conn, &Ctx::new(at, ctx.tz))?;
-            Ok(Some(at))
-        }
+        Some(Some(at)) if ctx.now_ms - at > STALE_MS => stop_at(conn, ctx, at),
         Some(Some(at)) if ctx.now_ms - at < HEARTBEAT_MS => Ok(None),
         // 该记心跳了，或是旧版本开始的计时（还没有心跳，从现在开始记）
         Some(_) => {
@@ -355,12 +393,62 @@ mod tests {
 
         // 关机 10 小时后重开：计时停在关机前最后一次心跳
         let reopened = Ctx::new(last + 10 * HOUR_MS, ctx.tz);
-        assert_eq!(keep_alive(&conn, &reopened).unwrap(), Some(last));
+        let stopped = keep_alive(&conn, &reopened).unwrap().unwrap();
+        assert_eq!(stopped.end_at, Some(last));
         assert!(running(&conn).unwrap().is_none());
         let studied =
             studied_by_plan_day(&conn, &reopened, d("2026-11-02"), d("2026-11-02")).unwrap();
         assert_eq!(studied[&(plan_id, d("2026-11-02"))], 1800);
         assert_eq!(keep_alive(&conn, &reopened).unwrap(), None);
+    }
+
+    #[test]
+    fn stop_at_goes_back_to_the_moment_of_leaving() {
+        let (conn, plan_id) = setup();
+        let ctx = ctx_at("2026-11-02", 10);
+        start(&conn, &ctx_at("2026-11-02", 9), plan_id).unwrap();
+        let left = ms_at("2026-11-02", 9) + HOUR_MS / 2;
+        let stopped = stop_at(&conn, &ctx, left).unwrap().unwrap();
+        assert_eq!(stopped.end_at, Some(left));
+        assert!(stop_at(&conn, &ctx, left).unwrap().is_none());
+
+        // 离开的时刻早于开始（不会发生，以防万一）：不足 1 秒，当误触丢弃
+        start(&conn, &ctx, plan_id).unwrap();
+        assert!(stop_at(&conn, &ctx, left).unwrap().is_none());
+        assert!(running(&conn).unwrap().is_none());
+    }
+
+    #[test]
+    fn resume_counts_the_time_away_and_keeps_running() {
+        let (conn, plan_id) = setup();
+        let session = start(&conn, &ctx_at("2026-11-02", 9), plan_id).unwrap();
+        stop_at(&conn, &ctx_at("2026-11-02", 11), ms_at("2026-11-02", 10)).unwrap();
+
+        let back = ctx_at("2026-11-02", 11);
+        let resumed = resume(&conn, &back, session.id).unwrap();
+        assert_eq!(resumed.end_at, None);
+        assert_eq!(alive_at(&conn), Some(back.now_ms));
+        let studied = studied_by_plan_day(&conn, &back, d("2026-11-02"), d("2026-11-02")).unwrap();
+        assert_eq!(studied[&(plan_id, d("2026-11-02"))], 2 * 3600);
+    }
+
+    #[test]
+    fn resume_refuses_when_other_records_follow() {
+        let (conn, plan_id) = setup();
+        let session = start(&conn, &ctx_at("2026-11-02", 9), plan_id).unwrap();
+        stop_at(&conn, &ctx_at("2026-11-02", 11), ms_at("2026-11-02", 10)).unwrap();
+
+        // 已经开始了新的计时
+        start(&conn, &ctx_at("2026-11-02", 11), plan_id).unwrap();
+        let later = ctx_at("2026-11-02", 12);
+        assert!(matches!(
+            resume(&conn, &later, session.id),
+            Err(AppError::Conflict(_))
+        ));
+        assert_eq!(
+            get(&conn, session.id).unwrap().end_at,
+            Some(ms_at("2026-11-02", 10))
+        );
     }
 
     #[test]

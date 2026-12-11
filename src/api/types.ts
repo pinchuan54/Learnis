@@ -224,6 +224,10 @@ export interface Settings {
   floatOnStart: boolean;
   /** 单次计时超过多少分钟提醒，0 表示不提醒 */
   longSessionMinutes: number;
+  /** 离开电脑时自动暂停计时，回来后选择保留或扣除离开的时间 */
+  awayPause: boolean;
+  /** 键鼠多少分钟没动算离开（3 ~ 60） */
+  awayMinutes: number;
   /** 月历下方显示图例（各颜色的含义） */
   showCalendarLegend: boolean;
   /** 顶部导航左上角显示应用名称（关闭后只显示标志） */
@@ -272,6 +276,19 @@ export interface CountdownReminder {
   sessionId: number;
   planName: string;
   targetMinutes: number;
+}
+
+/** 一次离开：计时停在离开处，等用户回来选择保留或扣除 */
+export interface Away {
+  /** 停在离开处的那次计时 */
+  sessionId: number;
+  planId: number;
+  /** 离开的时刻（计时停在这里），UTC 毫秒 */
+  leftAt: number;
+  /** 回来的时刻 */
+  backAt: number;
+  /** 键鼠没动判定的离开；睡眠、关机、退出程序为 false */
+  idle: boolean;
 }
 
 /** 可以更新到的新版本 */
