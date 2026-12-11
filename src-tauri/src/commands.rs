@@ -283,6 +283,23 @@ pub async fn answer_countdown_reminder<R: Runtime>(
     desktop::reminder::answer(&app, session_id, pause)
 }
 
+// ---------- 离开时自动暂停 ----------
+
+/// 等待处理的离开（已经回来的），没有则为 `null`
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn get_away() -> Option<desktop::away::Away> {
+    desktop::away::pending()
+}
+
+/// 处理离开卡片（用离开的时刻认出是哪一次）：`keep` 为真时保留离开的时间、接着原来的计时，
+/// 否则不算这段、从现在开始计时
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn answer_away<R: Runtime>(app: AppHandle<R>, left_at: i64, keep: bool) -> AppResult<()> {
+    desktop::away::answer(&app, left_at, keep)
+}
+
 // ---------- 开机自启 ----------
 
 /// 系统里是否已登记开机自启

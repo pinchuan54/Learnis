@@ -4,7 +4,7 @@ import { CheckIcon } from '../../components/icons';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../components/ui/toast/ToastContext';
 import { formatMinutes } from '../../lib/format';
-import styles from './CountdownReminderCard.module.css';
+import styles from './ReminderCard.module.css';
 
 /**
  * 倒计时归零提醒：今天的目标学完时，在右下角弹出卡片询问继续学习还是暂停。

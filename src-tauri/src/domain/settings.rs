@@ -120,6 +120,10 @@ pub struct Settings {
     pub float_on_start: bool,
     /// 单次计时超过多少分钟提醒，0 表示不提醒
     pub long_session_minutes: i64,
+    /// 离开电脑时自动暂停计时，回来后选择保留或扣除离开的时间
+    pub away_pause: bool,
+    /// 键鼠多少分钟没动算离开
+    pub away_minutes: i64,
     /// 月历下方显示图例（各颜色的含义）
     pub show_calendar_legend: bool,
     /// 顶部导航左上角显示应用名称（关闭后只显示标志）
@@ -163,6 +167,8 @@ impl Default for Settings {
             silent_start: false,
             float_on_start: false,
             long_session_minutes: 180,
+            away_pause: true,
+            away_minutes: 10,
             show_calendar_legend: true,
             show_app_name: true,
             float_auto: true,
@@ -183,6 +189,9 @@ impl Default for Settings {
     }
 }
 
+/// 多少分钟没动算离开的范围
+pub const AWAY_MINUTES_RANGE: std::ops::RangeInclusive<i64> = 3..=60;
+
 /// 悬浮窗大小的范围（百分比）
 pub const FLOAT_SCALE_RANGE: std::ops::RangeInclusive<i64> = 80..=200;
 
@@ -191,6 +200,9 @@ impl Settings {
         validate_timezone(&self.timezone)?;
         if !(0..=24 * 60).contains(&self.long_session_minutes) {
             return Err(AppError::invalid("长时间计时提醒需在 0 ~ 1440 分钟之间"));
+        }
+        if !AWAY_MINUTES_RANGE.contains(&self.away_minutes) {
+            return Err(AppError::invalid("离开时长需在 3 ~ 60 分钟之间"));
         }
         for hotkey in [&self.toggle_hotkey, &self.float_hotkey] {
             let hotkey = hotkey.trim();
@@ -296,6 +308,8 @@ mod tests {
         assert!(!settings.float_on_start);
         assert!(settings.show_calendar_legend);
         assert!(settings.show_app_name);
+        assert!(settings.away_pause);
+        assert_eq!(settings.away_minutes, 10);
         assert_eq!(settings.window_material, WindowMaterial::Mica);
         assert_eq!(settings.window_opacity, 0);
 
@@ -357,6 +371,8 @@ mod tests {
         assert!(update(&conn, &json!({ "windowOpacity": 101 })).is_err());
         assert!(update(&conn, &json!({ "windowMaterial": "glass" })).is_err());
         assert!(update(&conn, &json!({ "floatHotkey": " " })).is_err());
+        assert!(update(&conn, &json!({ "awayMinutes": 2 })).is_err());
+        assert!(update(&conn, &json!({ "awayMinutes": 61 })).is_err());
         assert_eq!(get(&conn).unwrap(), Settings::default());
     }
 

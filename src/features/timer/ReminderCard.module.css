@@ -1,4 +1,4 @@
-/* 右下角的提醒卡片：浮在页面上方，不遮罩、不拦截卡片以外的操作。
+/* 右下角的提醒卡片（倒计时归零、离开）：浮在页面上方，不遮罩、不拦截卡片以外的操作。
    放在右下角而不是右上角，免得挡住页面标题旁的日期切换等按钮 */
 .card {
   position: fixed;
@@ -44,6 +44,11 @@
   color: #fff;
 }
 
+/* 离开：计时停着，用橙色提醒 */
+.paused {
+  background: var(--color-warning);
+}
+
 .badge svg {
   width: 13px;
   height: 13px;
@@ -58,6 +63,11 @@
   font-size: var(--text-footnote);
   line-height: 1.5;
   color: var(--color-text-secondary);
+}
+
+.hint {
+  font-size: var(--text-caption);
+  color: var(--color-text-tertiary);
 }
 
 .actions {

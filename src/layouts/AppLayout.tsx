@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { useBackendSync } from '../api/useBackendSync';
 import { GlobalNav } from '../components/GlobalNav';
+import { AwayCard } from '../features/timer/AwayCard';
 import { CountdownReminderCard } from '../features/timer/CountdownReminderCard';
 import { inTauri } from '../lib/platform';
 import { useWindowMaterial } from '../theme/useWindowMaterial';
@@ -30,6 +31,7 @@ export function AppLayout() {
         <Outlet />
       </main>
       <CountdownReminderCard />
+      <AwayCard />
     </div>
   );
 }

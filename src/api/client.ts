@@ -3,6 +3,7 @@ import type {
   AdjustRequest,
   Adjustment,
   AllocationPreview,
+  Away,
   Clock,
   CountdownReminder,
   DayDetail,
@@ -107,6 +108,10 @@ export const api = {
   /** 处理归零提醒：pause 为真时暂停提醒针对的那次计时，否则继续学习 */
   answerCountdownReminder: (sessionId: number, pause: boolean) =>
     call<void>('answer_countdown_reminder', { sessionId, pause }),
+  /** 等待处理的离开（已经回来的） */
+  getAway: () => call<Away | null>('get_away'),
+  /** 处理离开卡片（用离开的时刻认出是哪一次）：keep 为真时保留离开的时间、接着原来的计时，否则不算这段、从现在开始计时 */
+  answerAway: (leftAt: number, keep: boolean) => call<void>('answer_away', { leftAt, keep }),
 
   // 未达标与调整
   listPending: () => call<PendingShortfall[]>('list_pending'),

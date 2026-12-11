@@ -27,6 +27,7 @@ export const queryKeys = {
   day: (date: string) => ['day', date] as const,
   timer: ['timer'] as const,
   countdownReminder: ['countdownReminder'] as const,
+  away: ['away'] as const,
   pending: ['pending'] as const,
   windowMaterial: ['windowMaterial'] as const,
 } satisfies Record<string, QueryKey | ((...args: never[]) => QueryKey)>;
@@ -79,6 +80,8 @@ export const useTimerStatus = () =>
 export const useCountdownReminder = () =>
   useQuery({ queryKey: queryKeys.countdownReminder, queryFn: api.getCountdownReminder });
 
+export const useAway = () => useQuery({ queryKey: queryKeys.away, queryFn: api.getAway });
+
 export const usePending = () => useQuery({ queryKey: queryKeys.pending, queryFn: api.listPending });
 
 // ---------- 修改 ----------
@@ -128,6 +131,11 @@ export const useStopTimer = () => useDataMutation(() => api.stopTimer());
 export const useAnswerCountdownReminder = () =>
   useDataMutation(({ sessionId, pause }: { sessionId: number; pause: boolean }) =>
     api.answerCountdownReminder(sessionId, pause),
+  );
+
+export const useAnswerAway = () =>
+  useDataMutation(({ leftAt, keep }: { leftAt: number; keep: boolean }) =>
+    api.answerAway(leftAt, keep),
   );
 
 export const useAddSession = () => useDataMutation((input: SessionInput) => api.addSession(input));

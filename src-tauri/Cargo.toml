@@ -39,11 +39,15 @@ open = "5.4.5"
 # 通知插件底层就是它（版本跟随插件），插件本身不支持这些选项
 [target.'cfg(windows)'.dependencies]
 notify-rust = { version = "4.19.0", default-features = false }
-# 查看和调整窗口层级，让悬浮窗一直在最上层；版本跟随 tauri
+# 查看和调整窗口层级，让悬浮窗一直在最上层；读取上次键鼠操作的时间和锁屏状态（离开时自动暂停）。
+# 版本跟随 tauri
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
+  "Win32_System_StationsAndDesktops",
+  "Win32_System_SystemInformation",
   "Win32_UI_Controls",
+  "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }
 

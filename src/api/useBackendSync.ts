@@ -10,9 +10,10 @@ import { useClock } from './hooks';
  * 需要刷新数据的事件：
  * - 与 Rust 端 desktop::TIMER_CHANGED_EVENT 一致：托盘、快捷键、通知按钮改变了计时；
  * - 与 Rust 端 desktop::reminder::COUNTDOWN_REMINDER_EVENT 一致：倒计时归零提醒出现或被处理；
+ * - 与 Rust 端 desktop::away::AWAY_EVENT 一致：离开卡片出现或被处理；
  * - 另一个窗口（主窗口 / 悬浮窗）改了数据。
  */
-const REFRESH_EVENTS = ['timer-changed', 'countdown-reminder', DATA_CHANGED_EVENT];
+const REFRESH_EVENTS = ['timer-changed', 'countdown-reminder', 'away', DATA_CHANGED_EVENT];
 
 /**
  * 保持界面与后台一致：
