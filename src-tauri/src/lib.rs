@@ -40,6 +40,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 applog::write(&format!("窗口 {} 已销毁", window.label()));
+                if window.label() == "main" {
+                    desktop::reset_main_visibility();
+                }
             }
             if window.label() != "main" {
                 return;
@@ -48,11 +51,16 @@ pub fn run() {
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } if desktop::close_to_tray(app) => {
                     api.prevent_close();
-                    let _ = window.hide();
+                    desktop::hide_main_window(app);
                     desktop::float::main_window_left(app);
                 }
-                tauri::WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) => {
-                    desktop::float::main_window_left(app);
+                tauri::WindowEvent::Resized(_) => {
+                    let minimized = window.is_minimized().unwrap_or(false);
+                    let visible = window.is_visible().unwrap_or(false) && !minimized;
+                    desktop::notify_main_visibility(app, visible);
+                    if minimized {
+                        desktop::float::main_window_left(app);
+                    }
                 }
                 _ => {}
             }

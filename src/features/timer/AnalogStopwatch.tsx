@@ -76,6 +76,11 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
     let morph: { from: Record<Hand, number>; t0: number } | null = null;
     let lastSector = '';
     let lastDigits = '';
+    const lastAngles: Record<Hand, string> = { hour: '', minute: '', second: '' };
+    let lastCountDown: boolean | null = null;
+    let lastOver: boolean | null = null;
+    let lastDragging: boolean | null = null;
+    let lastActivePart: string | null | undefined = undefined;
     return controller.subscribe((frame) => {
       const values = dialValues(
         frame.display,
@@ -107,18 +112,31 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
       if (k >= 1) morph = null;
 
       const a = angles.current;
-      setLine(handRefs.current.minute, { x: C, y: C }, polar(a.minute, 74));
-      setLine(handRefs.current.second, polar(a.second + 180, 18), polar(a.second, 100));
-      setLine(
-        handRefs.current.hour,
-        { x: SUB.cx, y: SUB.cy },
-        polar(a.hour, SUB.r - 6, SUB.cx, SUB.cy),
-      );
-      for (const hand of Object.keys(HANDS) as Hand[]) {
-        handRefs.current[hand]?.classList.toggle(
-          styles.active,
-          frame.owner === 'analog' && frame.part === hand,
+      const minKey = a.minute.toFixed(3);
+      if (minKey !== lastAngles.minute) {
+        lastAngles.minute = minKey;
+        setLine(handRefs.current.minute, { x: C, y: C }, polar(a.minute, 74));
+      }
+      const secKey = a.second.toFixed(3);
+      if (secKey !== lastAngles.second) {
+        lastAngles.second = secKey;
+        setLine(handRefs.current.second, polar(a.second + 180, 18), polar(a.second, 100));
+      }
+      const hourKey = a.hour.toFixed(3);
+      if (hourKey !== lastAngles.hour) {
+        lastAngles.hour = hourKey;
+        setLine(
+          handRefs.current.hour,
+          { x: SUB.cx, y: SUB.cy },
+          polar(a.hour, SUB.r - 6, SUB.cx, SUB.cy),
         );
+      }
+      const activePart = frame.owner === 'analog' ? frame.part : null;
+      if (activePart !== lastActivePart) {
+        lastActivePart = activePart;
+        for (const hand of Object.keys(HANDS) as Hand[]) {
+          handRefs.current[hand]?.classList.toggle(styles.active, activePart === hand);
+        }
       }
 
       const countDown = frame.display === 'countDown' && !values.over;
@@ -130,9 +148,19 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
         }
       }
       const root = rootRef.current;
-      root?.classList.toggle(styles.noSector, !countDown);
-      root?.classList.toggle(styles.overtime, values.over);
-      root?.classList.toggle(styles.dragging, frame.owner === 'analog' && frame.mode === 'drag');
+      if (countDown !== lastCountDown) {
+        lastCountDown = countDown;
+        root?.classList.toggle(styles.noSector, !countDown);
+      }
+      if (values.over !== lastOver) {
+        lastOver = values.over;
+        root?.classList.toggle(styles.overtime, values.over);
+      }
+      const dragging = frame.owner === 'analog' && frame.mode === 'drag';
+      if (dragging !== lastDragging) {
+        lastDragging = dragging;
+        root?.classList.toggle(styles.dragging, dragging);
+      }
 
       const label =
         frame.display === 'countDown' ? (values.over ? '额外学习' : '剩余') : '今天已学';
@@ -143,6 +171,7 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
         digitsRef.current.textContent = digits;
         svgRef.current?.setAttribute('aria-label', `${label} ${digits}`);
       }
+      return morph !== null;
     });
   }, [controller]);
 

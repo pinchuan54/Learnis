@@ -13,6 +13,8 @@ mod tray;
 pub mod updater;
 mod watcher;
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
@@ -22,6 +24,11 @@ use crate::error::AppResult;
 
 /// 计时状态在界面之外发生变化（托盘、快捷键、通知里的按钮、离开时自动暂停）时通知前端刷新
 pub const TIMER_CHANGED_EVENT: &str = "timer-changed";
+/// 主窗口显示 / 隐藏（含最小化）状态变化时通知主窗口前端暂停或恢复渲染
+const WINDOW_VISIBILITY_EVENT: &str = "window-visibility";
+
+/// 记录上一次通知主窗口的可见性（0 未知 / 1 隐藏 / 2 可见），避免拖动缩放期间重复发事件
+static MAIN_VISIBILITY: AtomicU8 = AtomicU8::new(0);
 
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     // 主窗口在配置里默认隐藏：先开材质（窗口是透明的），再决定是否显示，避免静默启动时窗口闪一下
@@ -56,7 +63,29 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        notify_main_visibility(app, true);
     }
+}
+
+/// 隐藏主窗口到托盘并通知前端暂停后台渲染
+pub fn hide_main_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+        notify_main_visibility(app, false);
+    }
+}
+
+/// 仅在主窗口可见性实际切换时向前端广播事件
+pub fn notify_main_visibility<R: Runtime>(app: &AppHandle<R>, visible: bool) {
+    let next = if visible { 2 } else { 1 };
+    if MAIN_VISIBILITY.swap(next, Ordering::Relaxed) != next {
+        let _ = app.emit_to("main", WINDOW_VISIBILITY_EVENT, visible);
+    }
+}
+
+/// 主窗口销毁后重置可见性记录，重建时能重新通知前端
+pub fn reset_main_visibility() {
+    MAIN_VISIBILITY.store(0, Ordering::Relaxed);
 }
 
 /// 主窗口当前是否在前台（在前台时不必再弹系统通知）

@@ -63,19 +63,23 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
   const targetMinutes = progress ? progress.targetMinutes : (entry?.targetMinutes ?? 0);
   const today = status?.today ?? clock?.today;
 
-  const controller = useDialController({
-    planId: selected,
-    targetSeconds: targetMinutes * 60,
-    display: effectiveDisplay,
-    running: runningSelected,
-    studiedSeconds: progress ? progress.studiedSeconds : (entry?.studiedSeconds ?? 0),
-    studiedAt: progress && status ? status.nowMs : 0,
-    dayStartMs: today ? zonedTimeToMs(today, '00:00', clock?.timezone ?? 'UTC') : 0,
-  });
+  const controller = useDialController(
+    {
+      planId: selected,
+      targetSeconds: targetMinutes * 60,
+      display: effectiveDisplay,
+      running: runningSelected,
+      studiedSeconds: progress ? progress.studiedSeconds : (entry?.studiedSeconds ?? 0),
+      studiedAt: progress && status ? status.nowMs : 0,
+      dayStartMs: today ? zonedTimeToMs(today, '00:00', clock?.timezone ?? 'UTC') : 0,
+    },
+    effectiveStyle === 'analog',
+  );
 
   // 「今天目标…，已学…」和顶部计时胶囊按本地时钟模型显示（含拖动中的调整），以及按住时的握拳光标
   useEffect(() => {
     const root = document.documentElement;
+    let lastGrabbing = false;
     const unsubscribe = controller.subscribe((frame) => {
       const learned = Math.max(0, frame.learnedLive + frame.offset);
       publishLiveLearned(
@@ -90,7 +94,11 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
       if (summaryRef.current && summaryRef.current.textContent !== text) {
         summaryRef.current.textContent = text;
       }
-      root.classList.toggle(GRABBING_CLASS, frame.mode === 'drag');
+      const grabbing = frame.mode === 'drag';
+      if (grabbing !== lastGrabbing) {
+        lastGrabbing = grabbing;
+        root.classList.toggle(GRABBING_CLASS, grabbing);
+      }
     });
     return () => {
       unsubscribe();

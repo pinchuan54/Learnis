@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react';
 import { api } from '../../../api/client';
 import { broadcastDataChanged } from '../../../api/dataChanged';
 import { useToast } from '../../../components/ui/toast/ToastContext';
+import { useWindowVisible } from '../../../hooks/useWindowVisible';
 import { DialController, type DialServerState } from './controller';
 
-/** 创建计时器拖动的控制器、启动每帧刷新，并在服务端数据变化时交给它 */
-export function useDialController(state: DialServerState): DialController {
+/** 创建计时器拖动的控制器、按需驱动刷新，并在服务端数据或窗口可见性变化时同步给它 */
+export function useDialController(state: DialServerState, continuous = false): DialController {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const visible = useWindowVisible();
 
   const [controller] = useState(
     () =>
@@ -26,6 +28,14 @@ export function useDialController(state: DialServerState): DialController {
   useEffect(() => {
     controller.setErrorHandler((error) => toast.error(error));
   }, [controller, toast]);
+
+  useEffect(() => {
+    controller.setVisible(visible);
+  }, [controller, visible]);
+
+  useEffect(() => {
+    controller.setContinuous(continuous);
+  }, [controller, continuous]);
 
   useEffect(() => {
     controller.start();

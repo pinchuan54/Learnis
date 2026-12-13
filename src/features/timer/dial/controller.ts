@@ -53,7 +53,8 @@ export interface DialFrame {
   badge: BadgeState;
 }
 
-type Listener = (frame: DialFrame) => void;
+/** 订阅者返回 true 表示仍有本地过渡动画未结束，需要继续按帧推进 */
+type Listener = (frame: DialFrame) => boolean | void;
 
 /** 控制器要调用的后端接口 */
 export interface DialApi {
@@ -99,6 +100,11 @@ export class DialController {
   private part: string | null = null;
   private listeners = new Set<Listener>();
   private raf = 0;
+  private wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  private started = false;
+  private visible = true;
+  private continuous = false;
+  private subscriberAnimating = false;
 
   private readonly api: DialApi;
   private errorHandler: ((error: unknown) => void) | null = null;
@@ -130,6 +136,7 @@ export class DialController {
       };
       this.applyServer(true);
     }
+    this.wake();
   }
 
   private applyServer(jump: boolean): void {
@@ -178,6 +185,7 @@ export class DialController {
             await this.api.refresh();
           } finally {
             this.serverDirty = true;
+            this.wake();
           }
         }
       });
@@ -213,11 +221,13 @@ export class DialController {
       ? displaySign(this.effectiveDisplay(), s.targetSeconds, this.displayedLearned(t))
       : 1;
     this.engine.grab(unit, t);
+    this.wake();
   }
 
   /** 拖动：seconds 是表上的数变化了多少（往上为正） */
   drag(seconds: number, t: number): void {
     this.engine.dragBy(seconds * this.sign, t, this.bounds(t));
+    this.wake();
   }
 
   /** 松手：落点当场记成修正；按住前在计时的话马上接着走 */
@@ -237,6 +247,7 @@ export class DialController {
     }
     // 接着计时的请求已经排上，放开按住时对刷新的拦截
     if (resume) this.pending -= 1;
+    this.wake();
   }
 
   /** 滚轮、方向键：表上的数加减 steps 格（计时不停） */
@@ -248,10 +259,14 @@ export class DialController {
     this.owner = owner;
     this.part = part;
     this.session.owner = owner;
-    if (landing === 0) return;
+    if (landing === 0) {
+      this.wake();
+      return;
+    }
     this.land(landing, t);
     const planId = s.planId;
     void this.run(() => this.api.addCorrection(planId, landing, false));
+    this.wake();
   }
 
   /** 撤销这一轮：修正退回去，数字从现在的位置平滑滑回去（计时不停） */
@@ -269,6 +284,7 @@ export class DialController {
     this.session.lastAt = Date.now();
     const planId = s.planId;
     void this.run(() => this.api.addCorrection(planId, -total, false));
+    this.wake();
   }
 
   private land(landing: number, t: number): void {
@@ -281,25 +297,118 @@ export class DialController {
     this.session.total += landing;
   }
 
-  // ---------- 每帧 ----------
+  // ---------- 按需推进 ----------
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
+    this.wake();
     return () => this.listeners.delete(listener);
   }
 
+  /** 窗口隐藏时暂停帧循环与定时器，重新可见时跳到当前整秒并唤醒 */
+  setVisible(visible: boolean): void {
+    if (this.visible === visible) return;
+    this.visible = visible;
+    if (!visible) {
+      this.cancelScheduled();
+      this.lastFrameAt = null;
+      return;
+    }
+    if (this.server && this.shown.ready) {
+      this.shown.value = Math.floor(this.learnedAt(Date.now()) + 1e-6);
+      this.shown.vel = 0;
+    }
+    this.lastFrameAt = null;
+    this.wake();
+  }
+
+  /** 物理秒表计时中需要连续扫秒；电子计时器只需在跨整秒和交互动画期间运行 */
+  setContinuous(continuous: boolean): void {
+    if (this.continuous === continuous) return;
+    this.continuous = continuous;
+    this.wake();
+  }
+
   start(): void {
-    if (this.raf) return;
-    const loop = () => {
-      this.tick(Date.now());
-      this.raf = requestAnimationFrame(loop);
-    };
-    this.raf = requestAnimationFrame(loop);
+    if (this.started) return;
+    this.started = true;
+    this.wake();
   }
 
   stop(): void {
-    cancelAnimationFrame(this.raf);
+    this.started = false;
+    this.cancelScheduled();
+    this.lastFrameAt = null;
+  }
+
+  private cancelScheduled(): void {
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+    if (this.wakeTimer !== null) {
+      clearTimeout(this.wakeTimer);
+      this.wakeTimer = null;
+    }
+  }
+
+  private wake(): void {
+    if (!this.started || !this.visible || this.raf) return;
+    if (this.wakeTimer !== null) {
+      clearTimeout(this.wakeTimer);
+      this.wakeTimer = null;
+    }
+    this.raf = requestAnimationFrame(() => this.runFrame());
+  }
+
+  private runFrame(): void {
     this.raf = 0;
+    if (!this.started || !this.visible) return;
+    const t = Date.now();
+    const frame = this.tick(t);
+    if (frame) this.schedule(t);
+  }
+
+  private schedule(t: number): void {
+    if (!this.started || !this.visible) return;
+    this.cancelScheduled();
+    const target = Math.floor(this.learnedAt(t) + 1e-6);
+    const springMoving =
+      this.shown.ready &&
+      (Math.abs(this.shown.value - target) >= 1e-4 || Math.abs(this.shown.vel) >= 1e-3);
+    const needsRaf =
+      this.engine.mode !== 'idle' ||
+      springMoving ||
+      this.subscriberAnimating ||
+      (this.running && this.continuous);
+    if (needsRaf) {
+      this.raf = requestAnimationFrame(() => this.runFrame());
+      return;
+    }
+
+    let nextDelay = Infinity;
+    if (this.running) {
+      const live = this.learnedAt(t);
+      const nextSecMs = Math.max(16, Math.ceil((Math.floor(live + 1e-6) + 1 - live) * 1000));
+      nextDelay = Math.min(nextDelay, nextSecMs);
+    }
+    if (this.session.touched || this.session.undone) {
+      const linger = this.session.total === 0 ? 1200 : SESSION_MS;
+      const badgeMs = Math.max(16, Math.ceil(this.session.lastAt + linger - t) + 16);
+      nextDelay = Math.min(nextDelay, badgeMs);
+    }
+    if (this.engine.limit !== 0 && t - this.engine.limitAt < 1600) {
+      const limitMs = Math.max(16, Math.ceil(this.engine.limitAt + 1600 - t) + 16);
+      nextDelay = Math.min(nextDelay, limitMs);
+    }
+
+    this.lastFrameAt = null;
+    if (Number.isFinite(nextDelay)) {
+      this.wakeTimer = setTimeout(() => {
+        this.wakeTimer = null;
+        this.wake();
+      }, nextDelay);
+    }
   }
 
   /** 推进一帧并通知各个表（测试里可以直接调用） */
@@ -323,8 +432,13 @@ export class DialController {
       this.shown.vel = 0;
     } else {
       const [x, v] = springStep(this.shown.value - target, this.shown.vel, omega, dt);
-      this.shown.value = target + x;
-      this.shown.vel = v;
+      if (Math.abs(x) < 1e-4 && Math.abs(v) < 1e-3) {
+        this.shown.value = target;
+        this.shown.vel = 0;
+      } else {
+        this.shown.value = target + x;
+        this.shown.vel = v;
+      }
     }
 
     const frame: DialFrame = {
@@ -342,7 +456,11 @@ export class DialController {
       limit: t - this.engine.limitAt < 1600 ? this.engine.limit : 0,
       badge: this.badge(t),
     };
-    for (const listener of this.listeners) listener(frame);
+    let animating = false;
+    for (const listener of this.listeners) {
+      if (listener(frame) === true) animating = true;
+    }
+    this.subscriberAnimating = animating;
     return frame;
   }
 

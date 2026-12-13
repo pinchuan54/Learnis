@@ -31,7 +31,9 @@ const OPEN_EVENT: &str = "float-open";
 /// 穿透时鼠标在窗口范围里的位置（窗口里的物理像素）
 const CURSOR_EVENT: &str = "float-cursor";
 const CURSOR_POLL: Duration = Duration::from_millis(16);
-/// 每看这么多次鼠标，检查一次有没有被盖住（约 0.1 秒）
+/// 非穿透状态下检查窗口层级的间隔（约 0.1 秒）
+const TOPMOST_POLL: Duration = Duration::from_millis(96);
+/// 穿透状态下每看这么多次鼠标，检查一次有没有被盖住（约 0.1 秒）
 #[cfg(target_os = "windows")]
 const TOPMOST_EVERY: u32 = 6;
 
@@ -89,39 +91,77 @@ fn watch<R: Runtime>(window: WebviewWindow<R>) {
     thread::spawn(move || {
         let mut last = None;
         #[cfg(target_os = "windows")]
-        let (hwnd, mut tick) = (window.hwnd(), 0u32);
+        let (hwnd, mut tick) = (window.hwnd().ok(), 0u32);
         while GENERATION.load(Ordering::Relaxed) == generation && is_open(window.app_handle()) {
+            if !PASSTHROUGH.load(Ordering::Relaxed) {
+                last = None;
+                thread::sleep(TOPMOST_POLL);
+                #[cfg(target_os = "windows")]
+                if let Some(hwnd) = hwnd {
+                    tick = 0;
+                    super::topmost::keep(hwnd);
+                }
+                continue;
+            }
             thread::sleep(CURSOR_POLL);
             #[cfg(target_os = "windows")]
-            if let Ok(hwnd) = hwnd {
+            if let Some(hwnd) = hwnd {
                 tick = (tick + 1) % TOPMOST_EVERY;
                 if tick == 0 {
                     super::topmost::keep(hwnd);
                 }
             }
-            if !PASSTHROUGH.load(Ordering::Relaxed) {
-                last = None;
-                continue;
-            }
-            let (Ok(cursor), Ok(origin), Ok(size)) = (
-                window.cursor_position(),
-                window.inner_position(),
-                window.inner_size(),
-            ) else {
+            #[cfg(target_os = "windows")]
+            let hit = hwnd.and_then(cursor_in_window_win);
+            #[cfg(not(target_os = "windows"))]
+            let hit = cursor_in_window(&window);
+            let Some((at, inside)) = hit else {
                 continue;
             };
-            let at = (
-                cursor.x - f64::from(origin.x),
-                cursor.y - f64::from(origin.y),
-            );
-            let inside = (0.0..f64::from(size.width)).contains(&at.0)
-                && (0.0..f64::from(size.height)).contains(&at.1);
             if inside && last != Some(at) {
                 let _ = window.emit_to(LABEL, CURSOR_EVENT, at);
             }
             last = Some(at);
         }
     });
+}
+
+/// 读取鼠标相对悬浮窗左上角的物理坐标及是否落在窗口矩形内。
+/// Windows 上直接在后台线程调 Win32 接口，避免穿透期间每秒近 200 次往返主线程。
+#[cfg(target_os = "windows")]
+fn cursor_in_window_win(hwnd: windows::Win32::Foundation::HWND) -> Option<((f64, f64), bool)> {
+    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+
+    let mut cursor = POINT::default();
+    let mut rect = RECT::default();
+    // SAFETY：只读取当前鼠标和窗口矩形，指针指向本函数栈上的局部变量
+    unsafe {
+        GetCursorPos(&mut cursor).ok()?;
+        GetWindowRect(hwnd, &mut rect).ok()?;
+    }
+    let width = f64::from((rect.right - rect.left).max(0));
+    let height = f64::from((rect.bottom - rect.top).max(0));
+    let at = (
+        f64::from(cursor.x - rect.left),
+        f64::from(cursor.y - rect.top),
+    );
+    let inside = (0.0..width).contains(&at.0) && (0.0..height).contains(&at.1);
+    Some((at, inside))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn cursor_in_window<R: Runtime>(window: &WebviewWindow<R>) -> Option<((f64, f64), bool)> {
+    let cursor = window.cursor_position().ok()?;
+    let origin = window.inner_position().ok()?;
+    let size = window.inner_size().ok()?;
+    let at = (
+        cursor.x - f64::from(origin.x),
+        cursor.y - f64::from(origin.y),
+    );
+    let inside = (0.0..f64::from(size.width)).contains(&at.0)
+        && (0.0..f64::from(size.height)).contains(&at.1);
+    Some((at, inside))
 }
 
 /// 托盘的勾、主窗口顶栏的按钮跟着悬浮窗开关
@@ -141,9 +181,7 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) {
 /// 进入悬浮窗（主窗口顶栏的按钮）：打开悬浮窗、收起主窗口
 pub fn enter<R: Runtime>(app: &AppHandle<R>) {
     open(app);
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.hide();
-    }
+    super::hide_main_window(app);
 }
 
 /// 托盘、快捷键：开着就关，关着就打开（主窗口不动）

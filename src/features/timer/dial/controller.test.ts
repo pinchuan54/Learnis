@@ -1,19 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DAMPED_WHEEL, type FeelPreset } from '../feel/preset';
 import { DialController, type DialServerState } from './controller';
 
 const FRAME = 1000 / 120;
 
-function setup(overrides: Partial<DialServerState> = {}) {
+function setup(overrides: Partial<DialServerState> = {}, preset: FeelPreset = DAMPED_WHEEL) {
   const calls: string[] = [];
-  const controller = new DialController({
-    stopTimer: async () => calls.push('stop'),
-    addCorrection: async (planId, seconds, resume) =>
-      calls.push(`correction ${planId} ${seconds} ${resume}`),
-    refresh: async () => calls.push('refresh'),
-    onError: (error) => {
-      throw error;
+  const controller = new DialController(
+    {
+      stopTimer: async () => calls.push('stop'),
+      addCorrection: async (planId, seconds, resume) =>
+        calls.push(`correction ${planId} ${seconds} ${resume}`),
+      refresh: async () => calls.push('refresh'),
+      onError: (error) => {
+        throw error;
+      },
     },
-  });
+    preset,
+  );
   controller.setServer({
     planId: 7,
     targetSeconds: 7500,
@@ -106,5 +110,172 @@ describe('DialController', () => {
     controller.tick(0);
     controller.nudge('digital', 'minute', 60, -5, 0);
     expect(controller.learnedAt(0)).toBe(0);
+  });
+});
+
+describe('DialController 按需调度', () => {
+  const rafQueue = new Map<number, FrameRequestCallback>();
+  let nextRafId = 1;
+
+  function mockRaf() {
+    rafQueue.clear();
+    nextRafId = 1;
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      rafQueue.delete(id);
+    });
+  }
+
+  function flushOneRaf(nowMs?: number) {
+    const entries = [...rafQueue.entries()];
+    rafQueue.clear();
+    for (const [, cb] of entries) cb(nowMs ?? Date.now());
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('未计时静止时画完首帧即停止预约 rAF 和定时器', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ running: false, studiedAt: 1000 });
+    let frames = 0;
+    controller.subscribe(() => {
+      frames += 1;
+    });
+    controller.start();
+    expect(rafQueue.size).toBe(1);
+    flushOneRaf();
+    expect(frames).toBe(1);
+    expect(rafQueue.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    controller.stop();
+  });
+
+  it('电子计时器在短走秒预设下只在跨整秒时唤醒，收敛后停 rAF 等下一整秒', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup(
+      { running: true, studiedAt: 1000 },
+      { ...DAMPED_WHEEL, tickMs: 250 },
+    );
+    controller.setContinuous(false);
+    controller.start();
+    flushOneRaf();
+    // 刚同步完整秒，弹簧已静止：不再连续预约 rAF，而是预约下一次整秒唤醒
+    expect(rafQueue.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(1);
+
+    // 推进到下一整秒：定时器唤醒 rAF，弹簧收敛后停帧并预约下一次整秒
+    vi.advanceTimersByTime(1000);
+    expect(rafQueue.size).toBe(1);
+    let steps = 0;
+    while (rafQueue.size > 0 && steps < 60) {
+      vi.advanceTimersByTime(16);
+      flushOneRaf();
+      steps += 1;
+    }
+    expect(steps).toBeGreaterThan(1);
+    expect(steps).toBeLessThan(60);
+    expect(rafQueue.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(1);
+    controller.stop();
+  });
+
+  it('默认预设暂停后，走秒弹簧收敛即彻底停止 rAF 与定时器', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ running: true, studiedSeconds: 100, studiedAt: 1000 });
+    controller.setContinuous(false);
+    controller.start();
+    flushOneRaf();
+    // 跨过 1 秒启动走秒弹簧，随即暂停计时
+    vi.advanceTimersByTime(1000);
+    flushOneRaf();
+    controller.setServer({
+      planId: 7,
+      targetSeconds: 7500,
+      display: 'countUp',
+      running: false,
+      studiedSeconds: 101,
+      studiedAt: 2000,
+      dayStartMs: -15 * 3600 * 1000,
+    });
+    let steps = 0;
+    while (rafQueue.size > 0 && steps < 300) {
+      vi.advanceTimersByTime(16);
+      flushOneRaf();
+      steps += 1;
+    }
+    expect(steps).toBeGreaterThan(1);
+    expect(steps).toBeLessThan(300);
+    expect(rafQueue.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    controller.stop();
+  });
+
+  it('物理秒表计时中持续预约 rAF 保持连续扫秒', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ running: true, studiedAt: 1000 });
+    controller.setContinuous(true);
+    controller.start();
+    flushOneRaf();
+    expect(rafQueue.size).toBe(1);
+    controller.stop();
+  });
+
+  it('窗口隐藏时停掉所有 rAF 与定时器，恢复可见时直接对齐当前整秒', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ running: true, studiedSeconds: 100, studiedAt: 1000 });
+    controller.setContinuous(true);
+    const seen: number[] = [];
+    controller.subscribe((frame) => {
+      seen.push(frame.learnedShown);
+    });
+    controller.start();
+    flushOneRaf();
+    expect(rafQueue.size).toBe(1);
+
+    // 隐藏到托盘：彻底停止调度
+    controller.setVisible(false);
+    expect(rafQueue.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // 后台过了 1 小时后恢复显示：首帧直接到 3700，不从 100 慢慢滚
+    vi.advanceTimersByTime(3600 * 1000);
+    controller.setVisible(true);
+    expect(rafQueue.size).toBe(1);
+    flushOneRaf();
+    expect(seen.at(-1)).toBe(3700);
+    controller.stop();
+  });
+
+  it('订阅者返回 true 时继续推进 rAF，返回 false 后停止', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ running: false, studiedAt: 1000 });
+    let animating = true;
+    controller.subscribe(() => animating);
+    controller.start();
+    flushOneRaf();
+    expect(rafQueue.size).toBe(1);
+    animating = false;
+    flushOneRaf();
+    expect(rafQueue.size).toBe(0);
+    controller.stop();
   });
 });
