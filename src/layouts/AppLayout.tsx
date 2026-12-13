@@ -5,6 +5,7 @@ import { useBackendSync } from '../api/useBackendSync';
 import { GlobalNav } from '../components/GlobalNav';
 import { AwayCard } from '../features/timer/AwayCard';
 import { CountdownReminderCard } from '../features/timer/CountdownReminderCard';
+import { useWindowVisible } from '../hooks/useWindowVisible';
 import { inTauri } from '../lib/platform';
 import { useWindowMaterial } from '../theme/useWindowMaterial';
 import styles from './AppLayout.module.css';
@@ -13,6 +14,7 @@ import styles from './AppLayout.module.css';
 export function AppLayout() {
   useBackendSync();
   useWindowMaterial();
+  useWindowVisible();
 
   // 悬浮窗右键「悬浮窗设置…」：回到主窗口后跳到对应页面
   const navigate = useNavigate();

@@ -24,12 +24,15 @@ export function DigitalDisplay({ controller }: { controller: DialController }) {
   const stripRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const colRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  // 每帧：算出每一位的位置；切换倒计时 / 正计时时，每一位沿最短方向滚到新值
+  // 按需：算出每一位的位置；切换倒计时 / 正计时时，每一位沿最短方向滚到新值
   useEffect(() => {
     const extras = DIGIT_REELS.map(() => ({ extra: 0, vel: 0, shown: 0 }));
+    const lastTransforms = DIGIT_REELS.map(() => '');
     let lastDisplay: string | null = null;
     let lastAt: number | null = null;
     let lastOver: boolean | null = null;
+    let lastSigned: boolean | null = null;
+    let lastActivePart: string | null | undefined = undefined;
     return controller.subscribe((frame) => {
       const dt = lastAt === null ? 0 : Math.min(0.05, (frame.t - lastAt) / 1000);
       lastAt = frame.t;
@@ -43,6 +46,7 @@ export function DigitalDisplay({ controller }: { controller: DialController }) {
       const positions = reelPositions(values.base, values.offset, active);
       const morph = lastDisplay !== null && lastDisplay !== frame.display;
       lastDisplay = frame.display;
+      let animating = false;
       positions.forEach((pos, i) => {
         const reel = DIGIT_REELS[i];
         const state = extras[i];
@@ -52,21 +56,26 @@ export function DigitalDisplay({ controller }: { controller: DialController }) {
           const done = Math.abs(x) < 0.001 && Math.abs(v) < 0.01;
           state.extra = done ? 0 : x;
           state.vel = done ? 0 : v;
+          if (!done) animating = true;
         }
         state.shown = mod(pos + state.extra, reel.base);
         const strip = stripRefs.current[i];
-        if (strip)
-          strip.style.transform = `translateY(calc(var(--row) * ${(-state.shown).toFixed(4)}))`;
+        const transform = `translateY(calc(var(--row) * ${(-state.shown).toFixed(4)}))`;
+        if (strip && transform !== lastTransforms[i]) {
+          lastTransforms[i] = transform;
+          strip.style.transform = transform;
+        }
       });
       if (values.over !== lastOver) {
         rootRef.current?.classList.toggle(styles.over, values.over);
         lastOver = values.over;
       }
       // 加号只在倒计时的「额外学习」里出现；正计时超过目标只变色
-      rootRef.current?.classList.toggle(
-        styles.signed,
-        values.over && frame.display === 'countDown',
-      );
+      const signed = values.over && frame.display === 'countDown';
+      if (signed !== lastSigned) {
+        rootRef.current?.classList.toggle(styles.signed, signed);
+        lastSigned = signed;
+      }
       const label =
         frame.display === 'countDown'
           ? values.over
@@ -76,12 +85,14 @@ export function DigitalDisplay({ controller }: { controller: DialController }) {
             ? '今天已学'
             : '今天已学（今天没有目标）';
       fadeInText(labelRef.current, label);
-      COLUMNS.forEach((column, i) => {
-        colRefs.current[i]?.classList.toggle(
-          styles.active,
-          frame.owner === 'digital' && frame.part === String(column.unit),
-        );
-      });
+      const activePart = frame.owner === 'digital' ? frame.part : null;
+      if (activePart !== lastActivePart) {
+        lastActivePart = activePart;
+        COLUMNS.forEach((column, i) => {
+          colRefs.current[i]?.classList.toggle(styles.active, activePart === String(column.unit));
+        });
+      }
+      return animating;
     });
   }, [controller]);
 

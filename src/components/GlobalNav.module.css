@@ -207,6 +207,10 @@
   animation: pulse 1.6s ease-in-out infinite;
 }
 
+:global(:root[data-window-hidden]) .pulse {
+  animation-play-state: paused;
+}
+
 .pillName {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -110,6 +110,7 @@ export function AdjustBadge({
       }
 
       // 每一位的数字带用弹簧滚到目标
+      let animating = false;
       for (const slot of BADGE_SLOTS) {
         if (slot === 'c1' || slot === 'c2') continue;
         const state = slots[slot];
@@ -120,6 +121,7 @@ export function AdjustBadge({
           const [x, v] = springStep(state.pos - state.target, state.vel, 20, dt);
           state.pos = state.target + x;
           state.vel = v;
+          animating = true;
         }
         const p = mod(state.pos, 10);
         if (p !== state.drawn) {
@@ -140,6 +142,7 @@ export function AdjustBadge({
         limitText = nextLimit;
         limitRef.current.textContent = nextLimit;
       }
+      return animating;
     });
   }, [controller, owner]);
 
