@@ -1,6 +1,6 @@
 import { emit, listen } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
-import type { TimerDisplay } from '../../api/types';
+import type { TimerDisplay } from './types';
 
 /** 主窗口「今天」页计时器表的实时读数，发给悬浮窗（拖动调整中、刚开始 / 暂停时比后台的数据新） */
 export interface LiveTimer {

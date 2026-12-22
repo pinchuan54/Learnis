@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { springStep, mod } from './feel/spring';
+import { mod } from '../../lib/math';
+import { springStep } from './feel/spring';
 import type { DialUnit } from './feel/preset';
 import type { DialController } from './dial/controller';
 import { digitalDragSeconds } from './dial/digitalDrag';

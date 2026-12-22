@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { formatClock } from '../../lib/format';
+import { mod } from '../../lib/math';
 import type { DialUnit } from './feel/preset';
-import { mod } from './feel/spring';
 import type { DialController } from './dial/controller';
 import { fadeInText } from './dial/fadeInText';
 import { dialValues } from './dial/reels';

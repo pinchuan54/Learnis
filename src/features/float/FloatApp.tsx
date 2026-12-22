@@ -20,6 +20,7 @@ import {
   useTimerStatus,
   useUpdateSettings,
 } from '../../api/hooks';
+import { useLiveTimer } from '../../api/liveTimer';
 import type { Plan, Settings, TimerStatus } from '../../api/types';
 import { useBackendSync } from '../../api/useBackendSync';
 import { useNow } from '../../hooks/useNow';
@@ -28,7 +29,6 @@ import { showFloatMenu } from './floatMenu';
 import { GROWTH, resizeRatio } from './geometry';
 import { DialTicks, FlipCard, PlayPause, Rolling } from './parts';
 import { arcStyle, formatClock, liquidShift, pad2, reading, timeline } from './timeline';
-import { useLiveTimer } from './liveTimer';
 import { useFlowSync } from './useFlowSync';
 import { usePassthrough } from './usePassthrough';
 import { usePlacement } from './usePlacement';

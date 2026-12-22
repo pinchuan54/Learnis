@@ -1,5 +1,5 @@
 import type { TimerDisplay } from '../../../api/types';
-import { mod } from '../feel/spring';
+import { mod } from '../../../lib/math';
 
 /** 电子计时器的每一位：一格多少秒、几进制（时十位、时个位、分十位、分个位、秒十位、秒个位） */
 export const DIGIT_REELS = [
