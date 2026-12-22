@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::db::Db;
-use crate::desktop::{self, DATA_CHANGED_EVENT, tray};
+use crate::desktop::{self, DATA_CHANGED_EVENT, main_window, tray};
 use crate::domain::sessions;
 use crate::domain::settings::{self, Settings};
 use crate::error::AppResult;
@@ -133,7 +133,7 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) {
 /// 进入悬浮窗（主窗口顶栏的按钮）：打开悬浮窗、收起主窗口
 pub fn enter<R: Runtime>(app: &AppHandle<R>) {
     open(app);
-    desktop::hide_main_window(app);
+    main_window::leave(app);
 }
 
 /// 托盘、快捷键：开着就关，关着就打开（主窗口不动）

@@ -4,7 +4,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 
-use super::{show_main_window, toggle_timer};
+use super::{main_window, toggle_timer};
 use crate::float;
 
 const TRAY_ID: &str = "learnis";
@@ -28,7 +28,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "show" => show_main_window(app),
+            "show" => main_window::show(app),
             "toggle" => toggle_timer(app),
             "float" => float::toggle(app),
             "quit" => app.exit(0),
@@ -41,7 +41,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 ..
             } = event
             {
-                show_main_window(tray.app_handle());
+                main_window::show(tray.app_handle());
             }
         });
     if let Some(icon) = app.default_window_icon() {

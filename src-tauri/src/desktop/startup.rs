@@ -15,7 +15,7 @@ use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_autostart::ManagerExt;
 
-use super::show_main_window;
+use super::main_window;
 use crate::db::Db;
 use crate::domain::settings;
 use crate::error::{AppError, AppResult};
@@ -83,7 +83,7 @@ pub fn show_main_window_on_launch<R: Runtime>(app: &AppHandle<R>) {
     let silent_start = saved_settings(app).is_some_and(|settings| settings.silent_start);
     let show_once = take_show_once(app);
     if !start_hidden(by_autostart, silent_start, show_once) {
-        show_main_window(app);
+        main_window::show(app);
     }
 }
 
