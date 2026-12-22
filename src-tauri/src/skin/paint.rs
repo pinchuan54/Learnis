@@ -718,3 +718,99 @@ impl Canvas {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::draw::Affine;
+    use super::*;
+
+    fn total(gray: &Gray) -> f32 {
+        gray.a.iter().sum()
+    }
+
+    #[test]
+    fn polygon_covers_its_exact_area() {
+        let line = Line {
+            points: vec![[1.3, 2.1], [21.7, 5.2], [8.4, 17.9]],
+            closed: true,
+        };
+        let want = ((21.7 - 1.3) * (17.9 - 2.1) - (8.4 - 1.3) * (5.2 - 2.1)) / 2.0;
+        assert!((total(&area(&[line])) - want).abs() < 0.01);
+    }
+
+    #[test]
+    fn stroke_is_as_wide_as_asked() {
+        let line = Line {
+            points: vec![[5.0, 5.0], [25.0, 20.0]],
+            closed: false,
+        };
+        let flat = total(&stroke(std::slice::from_ref(&line), 3.0, false));
+        assert!((flat - 75.0).abs() < 1.0, "{flat}");
+        let round = total(&stroke(&[line], 3.0, true));
+        assert!((round - 75.0 - 7.07).abs() < 1.0, "{round}");
+    }
+
+    #[test]
+    fn turned_box_keeps_its_size() {
+        let round = Round {
+            rect: Rect {
+                x: 10.0,
+                y: 10.0,
+                w: 30.0,
+                h: 12.0,
+            },
+            radii: [[4.0; 2]; 4],
+        };
+        let want = 30.0 * 12.0 - (4.0 - std::f32::consts::PI) * 16.0;
+        let turned = total(&area(&round.outline(&Affine::around(
+            [25.0, 16.0],
+            33.0,
+            [1.0, 1.0],
+        ))));
+        assert!((turned - want).abs() < 1.0, "{turned} {want}");
+        // 翻过来的也一样
+        let flipped = total(&area(&round.outline(&Affine::around(
+            [25.0, 16.0],
+            0.0,
+            [-1.0, 1.0],
+        ))));
+        assert!((flipped - want).abs() < 1.0, "{flipped} {want}");
+    }
+
+    #[test]
+    fn blur_keeps_the_weight() {
+        let mut gray = Gray::fill(
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 40.0,
+                h: 40.0,
+            },
+            |x, y| f32::from((x - 20.0).hypot(y - 20.0) < 5.0),
+        );
+        let before = total(&gray);
+        gray.blur(3.0);
+        assert!((total(&gray) - before).abs() < 0.01);
+    }
+
+    #[test]
+    fn text_tone_depends_on_brightness() {
+        // 同样盖住一半，白字比黑字浓；两头不动，中间一直往上走
+        let half = |v: f32| tones(light([v, v, v, 1.0]), 1.0)[128];
+        assert!(half(1.0) > 0.7 && half(0.0) < 0.5);
+        let tone = tones(4, 1.0);
+        assert!(tone[0].abs() < 1e-3 && (tone[255] - 1.0).abs() < 1e-3);
+        assert!(tone.windows(2).all(|pair| pair[0] <= pair[1]));
+        // 对着真实浏览器量出来的分档
+        for (color, step) in [
+            ([255, 159, 10], 4),
+            ([255, 128, 41], 5),
+            ([209, 87, 11], 3),
+            ([10, 132, 255], 3),
+            ([48, 209, 88], 5),
+        ] {
+            let [r, g, b] = color.map(|v: u8| f32::from(v) / 255.0);
+            assert_eq!(light([r, g, b, 1.0]), step, "{color:?}");
+        }
+    }
+}

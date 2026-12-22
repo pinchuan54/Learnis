@@ -308,8 +308,9 @@ impl Player {
         frame
     }
 
-    /// 整个画面合成一张图，弹入动画、截图用
-    pub fn still(&self, now: f64) -> Frame {
+    /// 整个画面合成一张图
+    #[cfg(test)]
+    fn still(&self, now: f64) -> Frame {
         self.draw(&cx!(self, now), false)
     }
 
@@ -336,6 +337,7 @@ impl Player {
             slide: 0.0,
             live,
             canvas: false,
+            zoom: 1.0,
         };
         let mut draws = Vec::new();
         pen.node(&self.root, rect, Some(pivot), &place, &mut draws);
@@ -345,5 +347,232 @@ impl Player {
             body: pen.body.get(),
             taps: pen.taps.take(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::draw::{Draw, Piece};
+    use super::paint::Painter;
+    use super::*;
+    use serde_json::json;
+
+    /// 假字体：每个字宽半个字高，涂满一块
+    struct Blocks;
+    impl Fonts for Blocks {
+        fn advance(&self, face: &Face, _: char) -> f32 {
+            face.size * 0.5
+        }
+        fn rise(&self, face: &Face) -> (f32, f32) {
+            (face.size.round(), (face.size * 0.3).round())
+        }
+        fn contrast(&self) -> f32 {
+            1.0
+        }
+        fn glyph(&self, face: &Face, _: char, _: u8) -> Rc<Glyph> {
+            let (w, h) = ((face.size * 0.5) as usize, face.size as usize);
+            Rc::new(Glyph {
+                x: 0,
+                y: -(h as i32),
+                w,
+                h,
+                a: vec![255; w * h],
+            })
+        }
+    }
+
+    fn reading(ss: &str, running: bool) -> Reading {
+        let text = str::to_owned;
+        Reading {
+            texts: Texts {
+                clock: format!("1:36:{ss}"),
+                hm: text("1:36"),
+                h: text("1"),
+                mm: text("36"),
+                ss: text(ss),
+                sign: String::new(),
+            },
+            studied: 4986.0,
+            seconds: 5814.0,
+            dir: -1,
+            progress: 0.46,
+            state: Flags {
+                running,
+                over: false,
+                drain: true,
+                under: false,
+                level: 0,
+            },
+            colors: Colors {
+                plan: text("#0a84ff"),
+                accent: text("#0a84ff"),
+                under: text("#0a84ff"),
+            },
+        }
+    }
+
+    fn player(skin: Skin) -> Player {
+        let view = View {
+            k: 1.0,
+            dock: [1.0, 0.0],
+            at: [220.0, 20.0],
+            pivot: [[1.0, -4.4], [0.0, 4.4]],
+        };
+        Player::new(skin, true, false, Rc::new(Blocks), view)
+    }
+
+    fn picture(pieces: &[Piece]) -> &[Draw] {
+        match pieces {
+            [Piece::Picture(draws)] => draws,
+            _ => panic!("应该只有一张图，现在有 {} 块", pieces.len()),
+        }
+    }
+
+    /// 每份皮肤在每种状态下都能画：名字、颜色、快慢没写错
+    #[test]
+    fn every_skin_draws_in_every_state() {
+        for (name, _) in BUILT_IN {
+            let mut player = player(named(name).unwrap());
+            let mut options = Vec::new();
+            for (key, option) in &player.skin.options {
+                let values = match &option.choices[..] {
+                    [] => vec!["true".to_owned(), "false".to_owned()],
+                    choices => choices.to_vec(),
+                };
+                options.push((key.clone(), values));
+            }
+            let mut now = 0.0;
+            for i in 0..64 {
+                let on = |bit: i32| i >> bit & 1 == 1;
+                let mut next = reading(if on(0) { "54" } else { "53" }, on(1));
+                next.state = Flags {
+                    running: on(1),
+                    over: on(2),
+                    drain: !on(2),
+                    under: on(3),
+                    level: (i % 4) as u8,
+                };
+                next.texts.sign = if on(2) { "+".into() } else { String::new() };
+                next.texts.h = if on(3) { String::new() } else { "1".into() };
+                player.update(next, now);
+                for (key, value) in [("open", on(4)), ("pressed", on(5))] {
+                    player.set(key, &value.to_string(), now);
+                }
+                for (key, values) in &options {
+                    player.set(key, &values[i as usize % values.len()], now);
+                }
+                for at in [now, now + 0.1, now + 2.0] {
+                    assert!(!player.frame(at).pieces.is_empty(), "{name}");
+                }
+                now += 2.0;
+            }
+            let window = Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 400.0,
+                h: 400.0,
+            };
+            let still = player.still(now);
+            let canvas = Painter::new(Rc::new(Blocks)).picture(picture(&still.pieces), window);
+            assert!(canvas.px.iter().any(|px| px[3] > 0.5), "{name}");
+        }
+    }
+
+    #[test]
+    fn opening_makes_room_for_the_button() {
+        let mut player = player(named("minimal").unwrap());
+        player.update(reading("54", true), 0.0);
+        // 两头 11 + 12，圆点 8，隔 7；七个字各 7 宽、字距 -0.14，每格往上取整到 1/64
+        let closed = player.size(&[]);
+        let wide = 11.0 + 8.0 + 7.0 + 7.0 * 6.875 + 12.0;
+        assert!((closed.width - wide).abs() < 0.01, "{closed:?}");
+        assert_eq!((closed.height, closed.radius), (32.0, 16.0));
+        // 左边少留 7，圆点变成 22 的按钮
+        let open = player.size(&[("open", "true")]);
+        assert!((open.width - closed.width - 7.0).abs() < 0.01, "{open:?}");
+    }
+
+    #[test]
+    fn idle_seconds_only_redraw_the_digit() {
+        let mut player = player(named("minimal").unwrap());
+        player.update(reading("54", true), 0.0);
+        let before = player.frame(0.5);
+        assert_eq!(before.until, f64::INFINITY);
+        player.update(reading("53", true), 1.0);
+        let rolling = player.frame(1.0);
+        assert!((rolling.until - 1.56).abs() < 1e-6, "滚完要再醒一次");
+        let after = player.frame(1.6);
+        assert_eq!(after.until, f64::INFINITY);
+        let changed = |a: &Frame, b: &Frame| {
+            let fresh = a.pieces.iter().filter(|piece| !b.pieces.contains(piece));
+            fresh.count()
+        };
+        assert_eq!(changed(&after, &before), 1, "只有最后一位重画");
+        assert_eq!(changed(&rolling, &before), 2, "滚动时是旧字和新字两块");
+    }
+
+    #[test]
+    fn transitions_are_one_picture_per_frame() {
+        let mut player = player(named("minimal").unwrap());
+        player.update(reading("54", true), 0.0);
+        player.set("open", "true", 1.0);
+        let during = player.frame(1.1);
+        assert_eq!(during.until, 1.1);
+        picture(&during.pieces);
+        assert!(player.frame(2.0).pieces.len() > 1, "过渡完交还给系统播");
+        // 暂停以后什么都不动，也不用再醒
+        player.update(reading("54", false), 3.0);
+        let paused = player.frame(4.0);
+        assert_eq!(paused.until, f64::INFINITY);
+        picture(&paused.pieces);
+    }
+
+    /// 一直在转的层，里面按两倍大画，能点的地方还是原来那么大
+    #[test]
+    fn tap_area_ignores_how_big_it_is_drawn() {
+        let button = json!({ "width": 20, "height": 20, "fill": "#ffffff", "tap": "toggle" });
+        let skin = json!({
+            "format": 1, "name": "转", "font": { "family": "display", "weight": 600 }, "colors": {},
+            "timings": { "look": [0.3, "ease"], "move": [0.3, "ease"] },
+            "root": {
+                "width": 80, "height": 80, "fill": "#000000",
+                "children": [{
+                    "width": 60, "height": 60,
+                    "rotate": { "every": 60, "keys": [0, 360] },
+                    "children": [button]
+                }]
+            }
+        });
+        let mut player = player(Skin::read(&skin.to_string()).unwrap());
+        let mut next = reading("00", true);
+        next.studied = 3600.0;
+        player.update(next, 0.0);
+        let frame = player.frame(0.0);
+        assert!(frame.pieces.len() > 1, "转动交给系统播");
+        // 右上角在 (220, 20)，按钮在正中
+        let want = Rect {
+            x: 170.0,
+            y: 50.0,
+            w: 20.0,
+            h: 20.0,
+        };
+        let [(Tap::Toggle, area)] = frame.taps[..] else {
+            panic!("只有一个按钮");
+        };
+        assert_eq!(area.rect, want);
+        assert_eq!(player.still(0.0).taps, frame.taps);
+    }
+
+    #[test]
+    fn docked_corner_stays_put() {
+        let mut player = player(named("flip").unwrap());
+        player.update(reading("54", true), 0.0);
+        let wide = player.still(0.0).body.rect;
+        let mut next = reading("54", true);
+        next.texts.h = String::new();
+        player.update(next, 1.0);
+        let narrow = player.still(3.0).body.rect;
+        assert!(narrow.w < wide.w);
+        assert_eq!((narrow.right(), narrow.y), (wide.right(), wide.y));
     }
 }

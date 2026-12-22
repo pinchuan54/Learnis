@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use serde::Deserialize;
+use serde::de::Error;
 use serde_json::{Map, Value as Json};
 
 use super::motion::{Curve, Timing};
@@ -29,7 +30,9 @@ impl<T> Themed<T> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Skin {
-    pub format: u8,
+    format: u8,
+    /// 菜单里显示的名字
+    #[allow(dead_code)]
     pub name: String,
     pub font: Font,
     #[serde(default)]
@@ -46,9 +49,13 @@ pub struct Skin {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
+    /// 菜单里显示的名字
+    #[allow(dead_code)]
     pub label: String,
     pub default: Json,
+    /// 只能选这几个；没写就是开关
     #[serde(default)]
+    #[allow(dead_code)]
     pub choices: Vec<String>,
 }
 
@@ -398,7 +405,11 @@ pub enum Half {
 impl Skin {
     /// 读一份皮肤。写错了返回哪里错了
     pub fn read(json: &str) -> serde_json::Result<Self> {
-        serde_json::from_str(json)
+        let skin: Self = serde_json::from_str(json)?;
+        match skin.format {
+            1 => Ok(skin),
+            other => Err(Error::custom(format!("不认识的皮肤格式：{other}"))),
+        }
     }
 
     /// 展开 `use`：拿部件当底子，自己写的盖上去，`when` 接在后面

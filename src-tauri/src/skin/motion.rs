@@ -174,7 +174,7 @@ impl Track {
         };
         *self = Self {
             from: self.at(now),
-            home: std::mem::replace(&mut self.to, Vec::new()),
+            home: std::mem::take(&mut self.to),
             to,
             start: now,
             timing,

@@ -651,8 +651,8 @@ fn target(look: &Look, prop: Prop, cx: &Cx, ink: &str) -> (Vec<f32>, bool) {
                 .any(|v| matches!(v, Value::By { .. }));
             // 一头顶到端点时，当成整整一条在往外滑，露在外面的不画：这样从「剩下的」变成「学过的」是滑过去的
             let ends = match ends(look, cx) {
-                [from, to] if from == 0.0 => [to - 1.0, to],
-                [from, to] if to == 1.0 => [from, from + 1.0],
+                [0.0, to] => [to - 1.0, to],
+                [from, 1.0] => [from, from + 1.0],
                 ends => ends,
             };
             return (ends.to_vec(), driven);

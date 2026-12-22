@@ -113,7 +113,18 @@ impl Stage {
             Piece::Moving { group, kids } => (group, kids),
         };
         let inner = self.compositor.CreateContainerVisual()?;
-        let children = inner.Children()?;
+        let mut children = inner.Children()?;
+        if group.zoom != 1.0 {
+            let small = self.compositor.CreateContainerVisual()?;
+            let back = 1.0 / group.zoom;
+            small.SetScale(Vector3 {
+                X: back,
+                Y: back,
+                Z: 1.0,
+            })?;
+            children.InsertAtTop(&small)?;
+            children = small.Children()?;
+        }
         for kid in kids {
             // 在动的里面可能有一截在窗口外面，过一会儿才露出来
             let all = window.grow(window.w * 4.0);

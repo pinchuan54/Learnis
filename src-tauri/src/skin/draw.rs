@@ -21,8 +21,11 @@ impl Affine {
     pub fn shift(x: f32, y: f32) -> Self {
         Self([1.0, 0.0, 0.0, 1.0, x, y])
     }
+    fn zoom(by: f32) -> Self {
+        Self([by, 0.0, 0.0, by, 0.0, 0.0])
+    }
     /// 围着 `center` 先缩放再转 `degrees` 度
-    fn around([x, y]: [f32; 2], degrees: f32, [sx, sy]: [f32; 2]) -> Self {
+    pub fn around([x, y]: [f32; 2], degrees: f32, [sx, sy]: [f32; 2]) -> Self {
         let (sin, cos) = degrees.to_radians().sin_cos();
         let turn = Self([cos * sx, sin * sx, -sin * sy, cos * sy, 0.0, 0.0]);
         Self::shift(x, y).with(turn).with(Self::shift(-x, -y))
@@ -116,7 +119,7 @@ impl Round {
     }
 
     /// 转了、翻过来以后的一圈边
-    fn outline(&self, m: &Affine) -> Vec<Line> {
+    pub fn outline(&self, m: &Affine) -> Vec<Line> {
         let r = &self.rect;
         let corners = [
             (r.x, r.y, 1.0, 1.0),
@@ -258,6 +261,8 @@ pub struct Group {
     pub angle: f32,
     /// 隔一小会儿就要重画，单独占一张图
     pub apart: bool,
+    /// 里面是按几倍大画的，摆的时候要缩回去
+    pub zoom: f32,
     pub kids: Vec<Draw>,
 }
 
@@ -272,6 +277,7 @@ impl Default for Group {
             depth: 0.0,
             angle: 0.0,
             apart: false,
+            zoom: 1.0,
             kids: Vec::new(),
         }
     }
@@ -373,6 +379,8 @@ pub struct Place {
     pub live: bool,
     /// 已经在一张画布里，不用再对齐
     pub canvas: bool,
+    /// `m` 里有几倍是为了画清楚才放大的，摆的时候会缩回去
+    pub zoom: f32,
 }
 
 pub struct Pen<'a> {
@@ -417,6 +425,12 @@ impl Pen<'_> {
         };
         let mut place = place.clone();
         if place.live {
+            // 系统转的、放大的是一张现成的图，按原大画边缘会变软；画大一倍再缩回来就和重画一样清楚
+            if (motions.iter()).any(|motion| matches!(motion.what, What::Rotate | What::Scale)) {
+                group.zoom = 2.0;
+                place.zoom *= group.zoom;
+                place.m = Affine::zoom(group.zoom).with(place.m);
+            }
             group.motions = motions;
         } else {
             for motion in &motions {
@@ -534,9 +548,9 @@ impl Pen<'_> {
             place.canvas = true;
         }
         if let Some(tap) = node.layer.own.tap {
-            self.taps
-                .borrow_mut()
-                .push((tap, self.round(node, rect).placed(&place.m)));
+            let m = Affine::zoom(1.0 / place.zoom).with(place.m);
+            let area = self.round(node, rect).placed(&m);
+            self.taps.borrow_mut().push((tap, area));
         }
         if pivot.is_some() {
             self.body.set(self.round(node, rect).placed(&place.m));
