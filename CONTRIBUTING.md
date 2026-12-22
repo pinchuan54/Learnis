@@ -7,6 +7,7 @@
 - [Node.js](https://nodejs.org/) 20.19 及以上
 - [Rust](https://www.rust-lang.org/tools/install) 稳定版（1.90 及以上）
 - Windows：Microsoft C++ 生成工具（勾选「使用 C++ 的桌面开发」）与 WebView2 运行时（Windows 11 已自带）
+- Linux：`libwebkit2gtk-4.1-dev`、`libayatana-appindicator3-dev`、`librsvg2-dev`
 
 详见 [Tauri 环境准备](https://tauri.app/start/prerequisites/)。
 
@@ -42,6 +43,8 @@ npm run rust:lint    # Clippy
 npm run rust:test    # Rust 单元测试
 ```
 
+PR 和 `main` 会在 Windows、macOS、Linux 上自动跑同样的检查（`.github/workflows/check.yml`）。目前只发布 Windows 安装包，另外两个平台保证能编译、测试能通过。
+
 改了界面代码，再跑一次截图对比，约半分钟（Windows，需要 Microsoft Edge 和 Node.js 22.18 以上）：
 
 ```bash
@@ -56,6 +59,7 @@ npm run check:ui -- --only=悬浮窗 # 只比名字里有这几个字的画面
 
 - **Rust 端是唯一的数据来源**：SQLite 存储、计划分配、计时、调整、统计都在 `src-tauri/src/domain` 中实现并配单元测试；前端只负责界面，通过命令读写数据。
 - **引用方向**：页面和外壳（`pages`、`layouts`）→ 功能（`features`）→ 公共部分（`components`、`api`、`hooks`、`theme`、`lib`），写反时 ESLint 会报错。写反了多半是放错了位置，挪过去即可。
+- **平台差异只在一处**：直接调系统接口的代码都在 `src-tauri/src/platform/`，每个平台一份实现，接口一样，别处不判断平台。加新的系统能力时，两边都要给出实现或替代。
 - **计时读数只有一份规则**：表上显示什么、什么时候变色、什么时候加「+」，都由 `src/lib/readout.ts` 决定，主窗口和悬浮窗共用。
 - **时间约定**：时间点存 UTC 毫秒；「哪一天」按设置中的时区计算，日界线为该时区 0 点，跨天的学习记录自动切分。
 - **计时可靠**：只记录开始 / 结束时间戳，关闭窗口、崩溃、重启都不会丢失计时。
@@ -84,6 +88,7 @@ src-tauri/src/       桌面端（Rust）
   db/                SQLite 连接与表结构迁移
   domain/            业务逻辑：计划分配、计时、调整、待办、设置、概览统计
   desktop/           托盘、全局快捷键、悬浮窗窗口、计时监视（归零提醒、长时间提醒）、系统通知、开机自启与检查更新
+  platform/          和操作系统直接打交道的代码，每个平台一份实现（win 与 other）
   commands.rs        暴露给前端的命令
   time.rs            时区、日界线与跨天切分
 ```

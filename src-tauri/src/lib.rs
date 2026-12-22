@@ -4,9 +4,8 @@
 //! - `time`：时区、日界线与跨天切分
 //! - `domain`：计划分配、计时、调整、待办、设置等业务逻辑（与界面无关，配单元测试）
 //! - `commands`：暴露给前端的命令
-//! - `desktop`：托盘、全局快捷键、计时监视与通知（仅桌面端）
-//!
-//! 平台差异用 `cfg(desktop)` / `cfg(target_os = ...)` 隔离，便于以后移植到 macOS / Linux。
+//! - `desktop`：托盘、全局快捷键、悬浮窗、计时监视与通知（仅桌面端）
+//! - `platform`：和操作系统直接打交道的代码，每个平台一份实现，接口一样。别处不判断平台
 
 mod applog;
 mod commands;
@@ -15,6 +14,7 @@ mod db;
 mod desktop;
 mod domain;
 mod error;
+mod platform;
 mod time;
 
 use tauri::Manager;
