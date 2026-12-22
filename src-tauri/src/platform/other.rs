@@ -93,54 +93,55 @@ impl<R: Runtime> FloatHandle<R> {
     }
 }
 
-/// 还没有原生的悬浮窗，一律用网页的
-pub enum FloatWindow {}
+/// 还没有原生的悬浮窗，一律用网页的。`new` 从不成功，后面这些都不会被调用
+#[allow(dead_code)]
+pub struct FloatWindow(());
 
 impl FloatWindow {
     pub fn new() -> Fallible<Self> {
         Err("这个平台还没有原生的悬浮窗".into())
     }
     pub fn renew(&mut self) -> Fallible<()> {
-        match *self {}
+        unreachable!()
     }
     pub fn fonts(&self) -> Rc<dyn Fonts> {
-        match *self {}
+        unreachable!()
     }
     pub fn waker(&self) -> Waker {
-        match *self {}
+        unreachable!()
     }
     pub fn now(&self) -> f64 {
-        match *self {}
+        unreachable!()
     }
     pub fn dpr(&self) -> f64 {
-        match *self {}
+        unreachable!()
     }
     pub fn at(&self) -> (f64, f64) {
-        match *self {}
+        unreachable!()
     }
     pub fn size(&self) -> (f64, f64) {
-        match *self {}
+        unreachable!()
     }
     pub fn wait(&mut self, _until: f64) -> Vec<FloatEvent> {
-        match *self {}
+        unreachable!()
     }
     pub fn put(&mut self, _at: (i32, i32), _size: (i32, i32)) {
-        match *self {}
+        unreachable!()
     }
     pub fn show(&self) {
-        match *self {}
+        unreachable!()
     }
     pub fn touchable(&mut self, _body: &Round, _corner: &[[f32; 2]]) {
-        match *self {}
+        unreachable!()
     }
     pub fn draw(&mut self, _pieces: Vec<Piece>, _glance: Glance, _now: f64) -> Fallible<()> {
-        match *self {}
+        unreachable!()
     }
     pub fn describe(&mut self, _time: &str, _name: &str, _at: Rect) {
-        match *self {}
+        unreachable!()
     }
     pub fn cursor(&mut self, _cursor: Cursor) {
-        match *self {}
+        unreachable!()
     }
 }
 

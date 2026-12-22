@@ -18,6 +18,8 @@ mod error;
 #[cfg(desktop)]
 mod float;
 mod platform;
+// 其他平台还没有原生悬浮窗，那边只有测试用得到全部
+#[cfg_attr(not(windows), allow(dead_code))]
 mod skin;
 mod time;
 
