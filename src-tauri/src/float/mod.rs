@@ -18,7 +18,9 @@ mod colors;
 mod content;
 mod feed;
 mod menu;
+mod placement;
 mod reading;
+mod stage;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
