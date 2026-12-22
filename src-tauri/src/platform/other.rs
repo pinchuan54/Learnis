@@ -8,6 +8,7 @@ use super::{Cursor, CursorAt, Fallible, FloatEvent, Glance, MenuItem, Reply};
 use crate::domain::settings::WindowMaterial;
 use crate::skin::Fonts;
 use crate::skin::draw::{Piece, Round};
+use crate::skin::node::Rect;
 
 /// 读不到最后一次键鼠操作的时间，离开检测不工作
 pub fn last_input_at(_now_ms: i64) -> Option<i64> {
@@ -135,7 +136,10 @@ impl FloatWindow {
     pub fn draw(&mut self, _pieces: Vec<Piece>, _glance: Glance, _now: f64) -> Fallible<()> {
         match *self {}
     }
-    pub fn cursor(&self, _cursor: Cursor) {
+    pub fn describe(&mut self, _time: &str, _name: &str, _at: Rect) {
+        match *self {}
+    }
+    pub fn cursor(&mut self, _cursor: Cursor) {
         match *self {}
     }
 }

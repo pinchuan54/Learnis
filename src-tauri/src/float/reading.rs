@@ -275,13 +275,17 @@ mod tests {
 
     #[test]
     fn colors_follow_the_round() {
-        let colors = |learned| reading(learned, HOUR, TimerDisplay::CountUp).colors;
-        assert_eq!(colors(900.0).accent, "#40c8e0");
-        let first = colors(4500.0);
-        assert_eq!((first.accent, first.under), ("#ff9f0a", "#40c8e0"));
-        let second = colors(8100.0);
-        assert_eq!((second.accent, second.under), ("#ff8029", "#ff9f0a"));
-        assert_eq!(second.plan, "#40c8e0");
+        let colors = |learned| {
+            let Colors {
+                plan,
+                accent,
+                under,
+            } = reading(learned, HOUR, TimerDisplay::CountUp).colors;
+            [plan, accent, under]
+        };
+        assert_eq!(colors(900.0), ["#40c8e0", "#40c8e0", "#40c8e0"]);
+        assert_eq!(colors(4500.0), ["#40c8e0", "#ff9f0a", "#40c8e0"]);
+        assert_eq!(colors(8100.0), ["#40c8e0", "#ff8029", "#ff9f0a"]);
     }
 
     #[test]

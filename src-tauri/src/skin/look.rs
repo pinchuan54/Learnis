@@ -11,9 +11,15 @@ pub type State = HashMap<String, String>;
 /// `open|pin`、`!running&!open`、`flow=ruler`
 pub fn holds(condition: &str, state: &State) -> bool {
     let term = |term: &str| {
-        let (no, term) = term.strip_prefix('!').map_or((false, term), |rest| (true, rest));
-        let (name, wanted) = term.split_once('=').map_or((term, None), |(n, v)| (n, Some(v)));
-        let value = state.get(name).unwrap_or_else(|| panic!("条件里有不认识的名字：{name}"));
+        let (no, term) = term
+            .strip_prefix('!')
+            .map_or((false, term), |rest| (true, rest));
+        let (name, wanted) = term
+            .split_once('=')
+            .map_or((term, None), |(n, v)| (n, Some(v)));
+        let value = state
+            .get(name)
+            .unwrap_or_else(|| panic!("条件里有不认识的名字：{name}"));
         let yes = match wanted {
             Some(wanted) => value == wanted,
             None => !matches!(value.as_str(), "" | "false" | "0"),
@@ -32,14 +38,22 @@ pub struct Aim {
 /// 位置和大小
 fn is_place(prop: Prop) -> bool {
     use Prop::*;
-    matches!(prop, Left | Right | Top | Bottom | Width | Height | Gap | Pad | After)
+    matches!(
+        prop,
+        Left | Right | Top | Bottom | Width | Height | Gap | Pad | After
+    )
 }
 
 impl Aim {
     pub fn new(layer: &Layer, state: &State) -> Self {
         let mut look = layer.look.clone();
         let mut named = layer.own.ease.clone();
-        for rule in layer.own.when.iter().filter(|rule| holds(&rule.r#if, state)) {
+        for rule in layer
+            .own
+            .when
+            .iter()
+            .filter(|rule| holds(&rule.r#if, state))
+        {
             look.cover(&rule.set);
             for &prop in Prop::ALL.iter().filter(|&&prop| rule.set.has(prop)) {
                 match rule.with.get(&prop).or(layer.own.ease.get(&prop)) {
@@ -58,9 +72,19 @@ impl Aim {
 
     pub fn timing(&self, skin: &Skin, prop: Prop) -> Timing {
         use Prop::*;
-        let moves = is_place(prop) || matches!(prop, Radius | Path | Box | Thick | Trim | X | Y | Scale | ScaleX | Rotate);
-        let name = self.named.get(&prop).map_or(if moves { "move" } else { "look" }, String::as_str);
-        *skin.timings.get(name).unwrap_or_else(|| panic!("没有这种快慢：{name}"))
+        let moves = is_place(prop)
+            || matches!(
+                prop,
+                Radius | Path | Box | Thick | Trim | X | Y | Scale | ScaleX | Rotate
+            );
+        let name = self
+            .named
+            .get(&prop)
+            .map_or(if moves { "move" } else { "look" }, String::as_str);
+        *skin
+            .timings
+            .get(name)
+            .unwrap_or_else(|| panic!("没有这种快慢：{name}"))
     }
 }
 
@@ -79,13 +103,24 @@ pub fn over(under: Rgba, top: Rgba) -> Rgba {
 /// `accent 20% on bg` 一类的写法；`name` 查颜色名，查到的可以是另一条写法。
 /// 颜色本身带着不透明度时，再写百分比是在它上面打折
 pub fn color(expr: &str, name: &dyn Fn(&str) -> String) -> Rgba {
-    let (front, back) = expr.split_once(" on ").map_or((expr, None), |(f, b)| (f, Some(b)));
+    let (front, back) = expr
+        .split_once(" on ")
+        .map_or((expr, None), |(f, b)| (f, Some(b)));
     let (key, percent) = front.split_once(' ').unwrap_or((front, "100%"));
-    let k = percent.trim_end_matches('%').parse::<f32>().expect("不透明度") / 100.0;
+    let k = percent
+        .trim_end_matches('%')
+        .parse::<f32>()
+        .expect("不透明度")
+        / 100.0;
     let base = match key.strip_prefix('#') {
         Some(hex) => {
             let v = u32::from_str_radix(hex, 16).expect("颜色");
-            [(v >> 16) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
+            [
+                (v >> 16) as f32 / 255.0,
+                (v >> 8 & 255) as f32 / 255.0,
+                (v & 255) as f32 / 255.0,
+                1.0,
+            ]
         }
         None => color(&name(key), name),
     };
@@ -99,7 +134,13 @@ mod tests {
 
     #[test]
     fn conditions() {
-        let on = [("running", "true"), ("over", "false"), ("level", "2"), ("flow", "none"), ("h", "true")];
+        let on = [
+            ("running", "true"),
+            ("over", "false"),
+            ("level", "2"),
+            ("flow", "none"),
+            ("h", "true"),
+        ];
         let state = on.map(|(k, v)| (k.to_owned(), v.to_owned())).into();
         for (condition, yes) in [
             ("running", true),

@@ -55,7 +55,11 @@ impl Curve {
         let (mut low, mut high) = (0.0, 1.0);
         for _ in 0..22 {
             let mid = (low + high) / 2.0;
-            if bezier(x1, x2, mid) < t { low = mid } else { high = mid }
+            if bezier(x1, x2, mid) < t {
+                low = mid
+            } else {
+                high = mid
+            }
         }
         bezier(y1, y2, low)
     }
@@ -83,7 +87,11 @@ impl From<TimingIn> for Timing {
             TimingIn::Late(seconds, curve, delay) => (seconds, curve, delay),
             TimingIn::Plain(seconds, curve) => (seconds, curve, 0.0),
         };
-        Self { seconds, curve, delay }
+        Self {
+            seconds,
+            curve,
+            delay,
+        }
     }
 }
 
@@ -107,23 +115,34 @@ impl Track {
             home: value.clone(),
             to: value,
             start: f64::NEG_INFINITY,
-            timing: Timing { seconds: 0.0, curve: Curve::LINEAR, delay: 0.0 },
+            timing: Timing {
+                seconds: 0.0,
+                curve: Curve::LINEAR,
+                delay: 0.0,
+            },
             part: 1.0,
         }
     }
 
     pub fn live(&self, now: f64) -> bool {
-        self.from != self.to && now < self.start + self.timing.delay + self.timing.seconds * self.part
+        self.from != self.to
+            && now < self.start + self.timing.delay + self.timing.seconds * self.part
     }
 
     /// 现在的值能用到什么时候：在走就是现在，还没开始就到开始，停着就一直能用
     pub fn until(&self, now: f64) -> f64 {
-        if self.live(now) { now.max(self.start + self.timing.delay) } else { f64::INFINITY }
+        if self.live(now) {
+            now.max(self.start + self.timing.delay)
+        } else {
+            f64::INFINITY
+        }
     }
 
     fn eased(&self, now: f64) -> f32 {
         let passed = now - self.start - self.timing.delay;
-        self.timing.curve.at((passed / (self.timing.seconds * self.part)) as f32)
+        self.timing
+            .curve
+            .at((passed / (self.timing.seconds * self.part)) as f32)
     }
 
     pub fn at(&self, now: f64) -> Vec<f32> {
@@ -131,7 +150,11 @@ impl Track {
             return self.to.clone();
         }
         let k = self.eased(now);
-        self.from.iter().zip(&self.to).map(|(a, b)| a + (b - a) * k).collect()
+        self.from
+            .iter()
+            .zip(&self.to)
+            .map(|(a, b)| a + (b - a) * k)
+            .collect()
     }
 
     /// 从现在的位置走到 `to`。中途改主意也不跳，规则和浏览器的过渡一样
@@ -144,7 +167,11 @@ impl Track {
             return;
         }
         let back = self.live(now) && to == self.home;
-        let part = if back { f64::from(self.eased(now)) * self.part + 1.0 - self.part } else { 1.0 };
+        let part = if back {
+            f64::from(self.eased(now)) * self.part + 1.0 - self.part
+        } else {
+            1.0
+        };
         *self = Self {
             from: self.at(now),
             home: std::mem::replace(&mut self.to, Vec::new()),
@@ -198,7 +225,12 @@ impl Flow {
     /// 直接到某个时刻，不慢慢来
     pub fn jump(&mut self, seconds: f64, on: bool, now: f64) {
         let rate = f64::from(u8::from(on));
-        *self = Self { base: seconds, at: now, from: rate, to: rate };
+        *self = Self {
+            base: seconds,
+            at: now,
+            from: rate,
+            to: rate,
+        };
     }
 }
 
@@ -230,14 +262,27 @@ impl Motion {
     /// 走到几成
     pub fn phase(&self, now: f64) -> f32 {
         let passed = (now - self.start) / self.seconds;
-        (if self.forever { passed.rem_euclid(1.0) } else { passed.clamp(0.0, 1.0) }) as f32
+        (if self.forever {
+            passed.rem_euclid(1.0)
+        } else {
+            passed.clamp(0.0, 1.0)
+        }) as f32
     }
 
     pub fn at(&self, now: f64) -> f32 {
         let phase = self.phase(now);
-        let next = self.keys.iter().position(|key| key.0 >= phase).unwrap_or(self.keys.len() - 1).max(1);
+        let next = self
+            .keys
+            .iter()
+            .position(|key| key.0 >= phase)
+            .unwrap_or(self.keys.len() - 1)
+            .max(1);
         let ((from, a, _), (to, b, curve)) = (self.keys[next - 1], self.keys[next]);
-        let k = if to > from { (phase - from) / (to - from) } else { 1.0 };
+        let k = if to > from {
+            (phase - from) / (to - from)
+        } else {
+            1.0
+        };
         a + (b - a) * curve.at(k)
     }
 }
@@ -246,7 +291,11 @@ impl Motion {
 impl PartialEq for Motion {
     fn eq(&self, other: &Self) -> bool {
         let gap = self.start - other.start;
-        let gap = if self.forever { gap - (gap / self.seconds).round() * self.seconds } else { gap };
+        let gap = if self.forever {
+            gap - (gap / self.seconds).round() * self.seconds
+        } else {
+            gap
+        };
         gap.abs() < 1e-3
             && (self.what, self.seconds, self.forever) == (other.what, other.seconds, other.forever)
             && self.keys == other.keys
@@ -257,7 +306,11 @@ impl PartialEq for Motion {
 mod tests {
     use super::*;
 
-    const LOOK: Timing = Timing { seconds: 1.0, curve: Curve::LINEAR, delay: 0.0 };
+    const LOOK: Timing = Timing {
+        seconds: 1.0,
+        curve: Curve::LINEAR,
+        delay: 0.0,
+    };
 
     #[test]
     fn curve_hits_known_points() {
@@ -298,12 +351,40 @@ mod tests {
 
     #[test]
     fn motion_loops_and_holds() {
-        let keys = vec![(0.0, 0.0, Curve::LINEAR), (0.5, 10.0, Curve::LINEAR), (1.0, 10.0, Curve::LINEAR)];
-        let once = Motion { what: What::X, keys, seconds: 2.0, start: 1.0, forever: false };
-        assert_eq!([0.0, 1.5, 2.5, 9.0].map(|now| once.at(now)), [0.0, 5.0, 10.0, 10.0]);
-        let again = Motion { forever: true, ..once.clone() };
+        let keys = vec![
+            (0.0, 0.0, Curve::LINEAR),
+            (0.5, 10.0, Curve::LINEAR),
+            (1.0, 10.0, Curve::LINEAR),
+        ];
+        let once = Motion {
+            what: What::X,
+            keys,
+            seconds: 2.0,
+            start: 1.0,
+            forever: false,
+        };
+        assert_eq!(
+            [0.0, 1.5, 2.5, 9.0].map(|now| once.at(now)),
+            [0.0, 5.0, 10.0, 10.0]
+        );
+        let again = Motion {
+            forever: true,
+            ..once.clone()
+        };
         assert_eq!(again.at(5.5), 5.0);
-        assert_eq!(again, Motion { start: 5.0, ..again.clone() });
-        assert_ne!(again, Motion { start: 5.5, ..again.clone() });
+        assert_eq!(
+            again,
+            Motion {
+                start: 5.0,
+                ..again.clone()
+            }
+        );
+        assert_ne!(
+            again,
+            Motion {
+                start: 5.5,
+                ..again.clone()
+            }
+        );
     }
 }

@@ -55,6 +55,8 @@ pub enum FloatEvent {
     Lost,
     /// 点了右键
     Menu,
+    /// 读屏软件点了按钮，没有按下、松手的过程
+    Click,
     /// 按住 Ctrl 滚了一格，1 是变大
     Zoom(i64),
     /// 到了显示缩放不同的屏幕上

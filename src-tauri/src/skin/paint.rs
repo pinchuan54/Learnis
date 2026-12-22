@@ -33,17 +33,33 @@ fn whole(r: Rect) -> (i32, i32, usize, usize) {
         return (r.x as i32, r.y as i32, 0, 0);
     }
     let (x, y) = (r.x.floor(), r.y.floor());
-    (x as i32, y as i32, (r.right().ceil() - x).max(0.0) as usize, (r.bottom().ceil() - y).max(0.0) as usize)
+    (
+        x as i32,
+        y as i32,
+        (r.right().ceil() - x).max(0.0) as usize,
+        (r.bottom().ceil() - y).max(0.0) as usize,
+    )
 }
 
 impl Canvas {
     pub fn new(area: Rect) -> Self {
         let (x, y, w, h) = whole(area);
-        Self { x, y, w, h, px: vec![[0.0; 4]; w * h] }
+        Self {
+            x,
+            y,
+            w,
+            h,
+            px: vec![[0.0; 4]; w * h],
+        }
     }
 
     pub fn area(&self) -> Rect {
-        Rect { x: self.x as f32, y: self.y as f32, w: self.w as f32, h: self.h as f32 }
+        Rect {
+            x: self.x as f32,
+            y: self.y as f32,
+            w: self.w as f32,
+            h: self.h as f32,
+        }
     }
 
     /// `area` 里的每个像素叠上 `color(中心的横坐标, 纵坐标)`
@@ -64,13 +80,22 @@ impl Canvas {
     fn at(&self, x: i32, y: i32) -> Rgba {
         let (x, y) = (x - self.x, y - self.y);
         let inside = x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h;
-        if inside { self.px[y as usize * self.w + x as usize] } else { [0.0; 4] }
+        if inside {
+            self.px[y as usize * self.w + x as usize]
+        } else {
+            [0.0; 4]
+        }
     }
 
     /// 四个相邻像素之间插值
     fn sample(&self, x: f32, y: f32) -> Rgba {
         let (x, y) = (x - 0.5, y - 0.5);
-        let (ix, iy, fx, fy) = (x.floor() as i32, y.floor() as i32, x - x.floor(), y - y.floor());
+        let (ix, iy, fx, fy) = (
+            x.floor() as i32,
+            y.floor() as i32,
+            x - x.floor(),
+            y - y.floor(),
+        );
         let row = |y| -> Rgba {
             let (a, b) = (self.at(ix, y), self.at(ix + 1, y));
             std::array::from_fn(|i| a[i] * (1.0 - fx) + b[i] * fx)
@@ -83,38 +108,61 @@ impl Canvas {
 impl Gray {
     fn new(area: Rect) -> Self {
         let (x, y, w, h) = whole(area);
-        Self { x, y, w, h, a: vec![0.0; w * h] }
+        Self {
+            x,
+            y,
+            w,
+            h,
+            a: vec![0.0; w * h],
+        }
     }
 
     fn fill(area: Rect, cover: impl Fn(f32, f32) -> f32) -> Self {
         let mut out = Self::new(area);
         for (i, a) in out.a.iter_mut().enumerate() {
-            *a = cover(out.x as f32 + (i % out.w) as f32 + 0.5, out.y as f32 + (i / out.w) as f32 + 0.5);
+            *a = cover(
+                out.x as f32 + (i % out.w) as f32 + 0.5,
+                out.y as f32 + (i / out.w) as f32 + 0.5,
+            );
         }
         out
     }
 
     fn area(&self) -> Rect {
-        Rect { x: self.x as f32, y: self.y as f32, w: self.w as f32, h: self.h as f32 }
+        Rect {
+            x: self.x as f32,
+            y: self.y as f32,
+            w: self.w as f32,
+            h: self.h as f32,
+        }
     }
 
     /// 像素中心 `(x, y)` 的值，外面是 0
     fn at(&self, x: f32, y: f32) -> f32 {
         let (x, y) = (x.floor() as i32 - self.x, y.floor() as i32 - self.y);
         let inside = x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h;
-        if inside { self.a[y as usize * self.w + x as usize] } else { 0.0 }
+        if inside {
+            self.a[y as usize * self.w + x as usize]
+        } else {
+            0.0
+        }
     }
 
     /// 高斯模糊；四周要留够 3 倍 `sigma` 的边
     fn blur(&mut self, sigma: f32) {
         let reach = (sigma * 3.0).ceil() as usize;
-        let raw: Vec<f32> = (0..=reach * 2).map(|i| (-(i as f32 - reach as f32).powi(2) / (2.0 * sigma * sigma)).exp()).collect();
+        let raw: Vec<f32> = (0..=reach * 2)
+            .map(|i| (-(i as f32 - reach as f32).powi(2) / (2.0 * sigma * sigma)).exp())
+            .collect();
         let sum: f32 = raw.iter().sum();
         for step in [1, self.w] {
             let src = std::mem::replace(&mut self.a, vec![0.0; self.w * self.h]);
             // 整块错开几格再乘再加，编译器能一次算好几个；左右两边都是空的，串到上下行也还是 0
             for (i, weight) in raw.iter().enumerate() {
-                let (ahead, behind) = ((i * step).saturating_sub(reach * step), (reach * step).saturating_sub(i * step));
+                let (ahead, behind) = (
+                    (i * step).saturating_sub(reach * step),
+                    (reach * step).saturating_sub(i * step),
+                );
                 let len = src.len().saturating_sub(ahead.max(behind));
                 for (to, from) in self.a[behind..][..len].iter_mut().zip(&src[ahead..][..len]) {
                     *to += from * weight / sum;
@@ -142,7 +190,11 @@ impl Round {
     fn cover(&self, x: f32, y: f32) -> f32 {
         let r = &self.rect;
         let (right, low) = (x > r.x + r.w / 2.0, y > r.y + r.h / 2.0);
-        let [rx, ry] = self.radii[if low { 3 - usize::from(right) } else { usize::from(right) }];
+        let [rx, ry] = self.radii[if low {
+            3 - usize::from(right)
+        } else {
+            usize::from(right)
+        }];
         let dx = rx - if right { r.right() - x } else { x - r.x };
         let dy = ry - if low { r.bottom() - y } else { y - r.y };
         if dx <= 0.0 || dy <= 0.0 || rx <= 0.0 || ry <= 0.0 {
@@ -164,10 +216,22 @@ impl Fill {
             Self::Flat(color) => return *color,
             Self::Gradient { out, from, stops } => (*out, from.point([x, y]), stops),
         };
-        let t = if out { (x * 2.0 - 1.0).hypot(y * 2.0 - 1.0) } else { y };
-        let next = stops.iter().position(|stop| stop.0 >= t).unwrap_or(stops.len() - 1).max(1);
+        let t = if out {
+            (x * 2.0 - 1.0).hypot(y * 2.0 - 1.0)
+        } else {
+            y
+        };
+        let next = stops
+            .iter()
+            .position(|stop| stop.0 >= t)
+            .unwrap_or(stops.len() - 1)
+            .max(1);
         let ((from, a), (to, b)) = (stops[next - 1], stops[next]);
-        let k = if to > from { ((t - from) / (to - from)).clamp(0.0, 1.0) } else { 1.0 };
+        let k = if to > from {
+            ((t - from) / (to - from)).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k)
     }
 }
@@ -176,7 +240,9 @@ impl Mask {
     fn at(&self, x: f32, y: f32) -> f32 {
         match self {
             Self::Clip(round) => round.cover(x, y),
-            Self::Ramp { along, from, to } => ((x * along[0] + y * along[1] - from) / (to - from)).clamp(0.0, 1.0),
+            Self::Ramp { along, from, to } => {
+                ((x * along[0] + y * along[1] - from) / (to - from)).clamp(0.0, 1.0)
+            }
         }
     }
 }
@@ -193,9 +259,13 @@ fn area(lines: &[Line]) -> Gray {
             // 每一小段都不跨像素
             let cuts = |from: f32, to: f32| {
                 let (low, high) = (from.min(to), from.max(to));
-                (low.floor() as i32 + 1..high.ceil() as i32).map(move |v| (v as f32 - from) / (to - from))
+                (low.floor() as i32 + 1..high.ceil() as i32)
+                    .map(move |v| (v as f32 - from) / (to - from))
             };
-            let mut at: Vec<f32> = cuts(a[0], b[0]).chain(cuts(a[1], b[1])).chain([0.0, 1.0]).collect();
+            let mut at: Vec<f32> = cuts(a[0], b[0])
+                .chain(cuts(a[1], b[1]))
+                .chain([0.0, 1.0])
+                .collect();
             at.sort_by(f32::total_cmp);
             let point = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
             for pair in at.windows(2) {
@@ -224,16 +294,31 @@ fn stroke(lines: &[Line], thick: f32, round: bool) -> Gray {
     let mut near = vec![f32::MAX; out.a.len()];
     for line in lines {
         let count = line.points.len();
-        let last = if line.closed { count } else { count.saturating_sub(1) };
+        let last = if line.closed {
+            count
+        } else {
+            count.saturating_sub(1)
+        };
         for i in 0..last {
             let (a, b) = (line.points[i], line.points[(i + 1) % count]);
             let size = (b[0] - a[0]).hypot(b[1] - a[1]);
             if size == 0.0 && count > 2 {
                 continue;
             }
-            let (ux, uy) = if size > 0.0 { ((b[0] - a[0]) / size, (b[1] - a[1]) / size) } else { (1.0, 0.0) };
+            let (ux, uy) = if size > 0.0 {
+                ((b[0] - a[0]) / size, (b[1] - a[1]) / size)
+            } else {
+                (1.0, 0.0)
+            };
             let flat = |end: usize| !round && !line.closed && i == end;
-            let (x, y, w, h) = whole(bounds(&[Line { points: vec![a, b], closed: false }]).grow(thick / 2.0 + 1.0).intersect(out.area()));
+            let (x, y, w, h) = whole(
+                bounds(&[Line {
+                    points: vec![a, b],
+                    closed: false,
+                }])
+                .grow(thick / 2.0 + 1.0)
+                .intersect(out.area()),
+            );
             for py in y..y + h as i32 {
                 for px in x..x + w as i32 {
                     let (dx, dy) = (px as f32 + 0.5 - a[0], py as f32 + 0.5 - a[1]);
@@ -243,8 +328,16 @@ fn stroke(lines: &[Line], thick: f32, round: bool) -> Gray {
                     let at = (py - out.y) as usize * out.w + (px - out.x) as usize;
                     if distance < near[at] {
                         near[at] = distance;
-                        let start = if flat(0) { (along + 0.5).clamp(0.0, 1.0) } else { 1.0 };
-                        let end = if flat(last - 1) { (size - along + 0.5).clamp(0.0, 1.0) } else { 1.0 };
+                        let start = if flat(0) {
+                            (along + 0.5).clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
+                        let end = if flat(last - 1) {
+                            (size - along + 0.5).clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
                         let edge = flat(0) && along < 0.0 || flat(last - 1) && along > size;
                         out.a[at] = band(if edge { across } else { distance }, thick) * start * end;
                     }
@@ -256,7 +349,13 @@ fn stroke(lines: &[Line], thick: f32, round: bool) -> Gray {
 }
 
 /// 从 12 点起顺时针的一段弧盖住像素多少
-fn arc([cx, cy]: [f32; 2], radius: f32, thick: f32, [from, to]: [f32; 2], round: bool) -> impl Fn(f32, f32) -> f32 {
+fn arc(
+    [cx, cy]: [f32; 2],
+    radius: f32,
+    thick: f32,
+    [from, to]: [f32; 2],
+    round: bool,
+) -> impl Fn(f32, f32) -> f32 {
     let end = move |turn: f32| (turn * std::f32::consts::TAU).sin_cos();
     let (a, b) = (end(from), end(to));
     move |x, y| {
@@ -267,21 +366,35 @@ fn arc([cx, cy]: [f32; 2], radius: f32, thick: f32, [from, to]: [f32; 2], round:
         }
         // 离两头那条半径多远，在弧那一侧是正的
         let (start, stop) = (x * a.1 + y * a.0, -(x * b.1 + y * b.0));
-        let inside = if to - from > 0.5 { start.max(stop) } else { start.min(stop) };
+        let inside = if to - from > 0.5 {
+            start.max(stop)
+        } else {
+            start.min(stop)
+        };
         let body = ring * (inside + 0.5).clamp(0.0, 1.0);
         if !round {
             return body;
         }
-        let cap = |(sin, cos): (f32, f32)| (thick / 2.0 + 0.5 - (x - sin * radius).hypot(y + cos * radius)).clamp(0.0, 1.0);
+        let cap = |(sin, cos): (f32, f32)| {
+            (thick / 2.0 + 0.5 - (x - sin * radius).hypot(y + cos * radius)).clamp(0.0, 1.0)
+        };
         body.max(cap(a)).max(cap(b))
     }
 }
 
 fn to_linear(v: f32) -> f32 {
-    if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    if v <= 0.040_45 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
 }
 fn to_srgb(v: f32) -> f32 {
-    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 /// 第几档（0 ~ 7）换成 0 ~ 255
@@ -291,7 +404,11 @@ fn level(step: u8) -> u8 {
 
 /// 字的颜色有多亮，分 8 档。浏览器先把三个分量各自分档，再按整数权重合起来
 fn light(color: Rgba) -> u8 {
-    let k = if color[3] > 0.0 { 255.0 / color[3] } else { 0.0 };
+    let k = if color[3] > 0.0 {
+        255.0 / color[3]
+    } else {
+        0.0
+    };
     let [r, g, b] = [0, 1, 2].map(|i| u32::from(level((color[i] * k).round() as u8 >> 5)));
     ((r * 54 + g * 183 + b * 19) >> 13) as u8
 }
@@ -304,7 +421,11 @@ fn tones(light: u8, boost: f32) -> Vec<f32> {
     let tone = |a: u16| {
         let a = f32::from(a) / 255.0;
         let a = a + (1.0 - a) * boost * dst_line * a;
-        if (dst - src).abs() < 1.0 / 256.0 { a } else { (to_srgb(src_line * a + dst_line * (1.0 - a)) - dst) / (src - dst) }
+        if (dst - src).abs() < 1.0 / 256.0 {
+            a
+        } else {
+            (to_srgb(src_line * a + dst_line * (1.0 - a)) - dst) / (src - dst)
+        }
     };
     (0..256).map(tone).collect()
 }
@@ -318,7 +439,11 @@ pub struct Painter {
 
 impl Painter {
     pub fn new(fonts: Rc<dyn Fonts>) -> Self {
-        Self { fonts, shadows: RefCell::default(), tones: RefCell::default() }
+        Self {
+            fonts,
+            shadows: RefCell::default(),
+            tones: RefCell::default(),
+        }
     }
 
     /// 画成一张刚好装得下的图；`window` 以外的不画
@@ -339,19 +464,50 @@ impl Painter {
         let one = |draw: &Draw| match draw {
             Draw::Box(round, _) => round.rect.grow(0.5),
             Draw::Shadow { of, sigma, .. } => of.rect.grow(sigma * 3.0 + 1.0),
-            Draw::Drop { of, shift, sigma, .. } => {
+            Draw::Drop {
+                of, shift, sigma, ..
+            } => {
                 let r = self.bounds(of).grow(sigma * 3.0 + 1.0);
-                Rect { x: r.x + shift[0], y: r.y + shift[1], ..r }
+                Rect {
+                    x: r.x + shift[0],
+                    y: r.y + shift[1],
+                    ..r
+                }
             }
-            Draw::Arc { center: [x, y], radius, thick, .. } => {
-                Rect { x: *x, y: *y, w: 0.0, h: 0.0 }.grow(radius + thick / 2.0 + 1.0)
+            Draw::Arc {
+                center: [x, y],
+                radius,
+                thick,
+                ..
+            } => Rect {
+                x: *x,
+                y: *y,
+                w: 0.0,
+                h: 0.0,
             }
+            .grow(radius + thick / 2.0 + 1.0),
             Draw::Area { lines, .. } => bounds(lines).grow(1.0),
             Draw::Stroke { lines, thick, .. } => bounds(lines).grow(thick / 2.0 + 1.0),
-            Draw::Glyph { face, at: [x, y], slide, clip, .. } => {
+            Draw::Glyph {
+                face,
+                at: [x, y],
+                slide,
+                clip,
+                ..
+            } => {
                 let size = face.size;
-                let all = Rect { x: x - size * 0.25, y: y + slide - size * 1.2, w: size * 1.5, h: size * 1.7 };
-                let clip = Rect { x: clip[0], y: all.y, w: clip[1] - clip[0], h: all.h };
+                let all = Rect {
+                    x: x - size * 0.25,
+                    y: y + slide - size * 1.2,
+                    w: size * 1.5,
+                    h: size * 1.7,
+                };
+                let clip = Rect {
+                    x: clip[0],
+                    y: all.y,
+                    w: clip[1] - clip[0],
+                    h: all.h,
+                };
                 all.intersect(clip)
             }
             Draw::Group(group) => {
@@ -360,36 +516,68 @@ impl Painter {
                     Mask::Ramp { .. } => None,
                 });
                 let r = clips.fold(self.bounds(&group.kids), Rect::intersect);
-                if group.angle == 0.0 { r } else { r.grow(r.w.max(r.h) * 0.3) }
+                if group.angle == 0.0 {
+                    r
+                } else {
+                    r.grow(r.w.max(r.h) * 0.3)
+                }
             }
         };
-        draws.iter().map(one).filter(|r| r.w > 0.0 && r.h > 0.0).reduce(Rect::union).unwrap_or_default()
+        draws
+            .iter()
+            .map(one)
+            .filter(|r| r.w > 0.0 && r.h > 0.0)
+            .reduce(Rect::union)
+            .unwrap_or_default()
     }
 
     fn one(&self, draw: &Draw, canvas: &mut Canvas) {
         let area_of = self.bounds(std::slice::from_ref(draw));
         match draw {
-            Draw::Box(round, fill) => canvas.blend(area_of, |x, y| fade(fill.at(x, y), round.cover(x, y))),
-            Draw::Shadow { of, sigma, color, hole } => {
+            Draw::Box(round, fill) => {
+                canvas.blend(area_of, |x, y| fade(fill.at(x, y), round.cover(x, y)))
+            }
+            Draw::Shadow {
+                of,
+                sigma,
+                color,
+                hole,
+            } => {
                 let outside = |x, y| 1.0 - hole.cover(x, y);
                 if *sigma == 0.0 {
-                    return canvas.blend(area_of, |x, y| fade(*color, of.cover(x, y) * outside(x, y)));
+                    return canvas
+                        .blend(area_of, |x, y| fade(*color, of.cover(x, y) * outside(x, y)));
                 }
                 // 位置只差整数像素的投影是同一张
                 let (dx, dy) = (of.rect.x.floor(), of.rect.y.floor());
                 let mut home = *of;
                 (home.rect.x, home.rect.y) = (of.rect.x - dx, of.rect.y - dy);
                 let gray = self.shadow(&home, *sigma);
-                canvas.blend(area_of, |x, y| fade(*color, gray.at(x - dx, y - dy) * outside(x, y)));
+                canvas.blend(area_of, |x, y| {
+                    fade(*color, gray.at(x - dx, y - dy) * outside(x, y))
+                });
             }
-            Draw::Drop { of, shift, sigma, color } => {
+            Draw::Drop {
+                of,
+                shift,
+                sigma,
+                color,
+            } => {
                 let mut shape = Canvas::new(self.bounds(of));
                 self.all(of, &mut shape);
-                let mut gray = Gray::fill(area_of, |x, y| shape.sample(x - shift[0], y - shift[1])[3]);
+                let mut gray =
+                    Gray::fill(area_of, |x, y| shape.sample(x - shift[0], y - shift[1])[3]);
                 gray.blur(*sigma);
                 canvas.blend(area_of, |x, y| fade(*color, gray.at(x, y)));
             }
-            Draw::Arc { center, radius, thick, span, round, color } => {
+            Draw::Arc {
+                center,
+                radius,
+                thick,
+                span,
+                round,
+                color,
+            } => {
                 let cover = arc(*center, *radius, *thick, *span, *round);
                 canvas.blend(area_of, |x, y| fade(*color, cover(x, y)));
             }
@@ -397,24 +585,51 @@ impl Painter {
                 let gray = area(lines);
                 canvas.blend(area_of, |x, y| fade(fill.at(x, y), gray.at(x, y)));
             }
-            Draw::Stroke { lines, thick, round, color } => {
+            Draw::Stroke {
+                lines,
+                thick,
+                round,
+                color,
+            } => {
                 let gray = stroke(lines, *thick, *round);
                 canvas.blend(area_of, |x, y| fade(*color, gray.at(x, y)));
             }
-            Draw::Glyph { face, ch, at, slide, clip, color } => {
+            Draw::Glyph {
+                face,
+                ch,
+                at,
+                slide,
+                clip,
+                color,
+            } => {
                 // 横向落在四分之一像素上，基线落在整像素上，和浏览器一样
                 let x = (at[0] * 4.0).round() / 4.0;
                 let glyph = self.fonts.glyph(face, *ch, ((x - x.floor()) * 4.0) as u8);
                 let light = light(*color);
                 let make = || Rc::new(tones(light, self.fonts.contrast()));
-                let tone = self.tones.borrow_mut().entry(light).or_insert_with(make).clone();
+                let tone = self
+                    .tones
+                    .borrow_mut()
+                    .entry(light)
+                    .or_insert_with(make)
+                    .clone();
                 let a = glyph.a.iter().map(|&a| tone[usize::from(a)]).collect();
                 let (gx, gy) = (x.floor() as i32 + glyph.x, at[1].round() as i32 + glyph.y);
-                let gray = Gray { x: gx, y: gy, w: glyph.w, h: glyph.h, a };
+                let gray = Gray {
+                    x: gx,
+                    y: gy,
+                    w: glyph.w,
+                    h: glyph.h,
+                    a,
+                };
                 let part = slide - slide.floor();
                 canvas.blend(area_of, |x, y| {
                     let y = y - slide.floor();
-                    let a = if part == 0.0 { gray.at(x, y) } else { gray.at(x, y) * (1.0 - part) + gray.at(x, y - 1.0) * part };
+                    let a = if part == 0.0 {
+                        gray.at(x, y)
+                    } else {
+                        gray.at(x, y) * (1.0 - part) + gray.at(x, y - 1.0) * part
+                    };
                     fade(*color, if x > clip[0] && x < clip[1] { a } else { 0.0 })
                 });
             }
@@ -424,7 +639,9 @@ impl Painter {
 
     fn shadow(&self, of: &Round, sigma: f32) -> Rc<Gray> {
         let r = of.rect;
-        let numbers = [r.x, r.y, r.w, r.h, sigma].into_iter().chain(of.radii.into_iter().flatten());
+        let numbers = [r.x, r.y, r.w, r.h, sigma]
+            .into_iter()
+            .chain(of.radii.into_iter().flatten());
         let key: Vec<u32> = numbers.map(f32::to_bits).collect();
         let mut known = self.shadows.borrow_mut();
         if known.len() > 8 && !known.contains_key(&key) {
@@ -439,14 +656,39 @@ impl Painter {
     }
 
     fn group(&self, group: &Group, area: Rect, canvas: &mut Canvas) {
-        let flat = if group.angle == 0.0 { area.intersect(canvas.area()) } else { self.bounds(&group.kids) };
+        let flat = if group.angle == 0.0 {
+            area.intersect(canvas.area())
+        } else {
+            self.bounds(&group.kids)
+        };
         let mut inside = Canvas::new(flat);
         self.all(&group.kids, &mut inside);
-        let (x0, y0, w) = (inside.x as f32 + 0.5, inside.y as f32 + 0.5, inside.w.max(1));
-        for (i, px) in inside.px.iter_mut().enumerate().filter(|(_, px)| px[3] > 0.0) {
+        let (x0, y0, w) = (
+            inside.x as f32 + 0.5,
+            inside.y as f32 + 0.5,
+            inside.w.max(1),
+        );
+        for (i, px) in inside
+            .px
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, px)| px[3] > 0.0)
+        {
             let (x, y) = (x0 + (i % w) as f32, y0 + (i / w) as f32);
-            let k = group.masks.iter().map(|mask| mask.at(x, y)).product::<f32>() * group.opacity;
-            *px = fade(if group.black { [0.0, 0.0, 0.0, px[3]] } else { *px }, k);
+            let k = group
+                .masks
+                .iter()
+                .map(|mask| mask.at(x, y))
+                .product::<f32>()
+                * group.opacity;
+            *px = fade(
+                if group.black {
+                    [0.0, 0.0, 0.0, px[3]]
+                } else {
+                    *px
+                },
+                k,
+            );
         }
         if group.angle == 0.0 {
             return canvas.blend(flat, |x, y| inside.at(x as i32, y as i32));
@@ -470,6 +712,9 @@ impl Canvas {
     /// 存成 BGRA，一个分量一个字节，颜色预乘过
     pub fn bytes(&self) -> Vec<u8> {
         let byte = |v: f32| (v * 255.0 + 0.5) as u8;
-        self.px.iter().flat_map(|&[r, g, b, a]| [byte(b), byte(g), byte(r), byte(a)]).collect()
+        self.px
+            .iter()
+            .flat_map(|&[r, g, b, a]| [byte(b), byte(g), byte(r), byte(a)])
+            .collect()
     }
 }

@@ -59,16 +59,34 @@ impl Stage {
         let root = compositor.CreateContainerVisual()?;
         // 转动、缩放时边缘要抗锯齿
         root.SetBorderMode(CompositionBorderMode::Soft)?;
-        Ok(Self { compositor, graphics, context: context.expect("设备"), root, shown: Vec::new(), frozen: false })
+        Ok(Self {
+            compositor,
+            graphics,
+            context: context.expect("设备"),
+            root,
+            shown: Vec::new(),
+            frozen: false,
+        })
     }
 
     /// 换成新的画面。和原来一样的那几块不动，接着播
-    pub fn show(&mut self, pieces: Vec<Piece>, painter: &Painter, window: Rect, now: f64) -> Result<()> {
-        let mut old: Vec<Option<(Piece, Visual)>> = std::mem::take(&mut self.shown).into_iter().map(Some).collect();
+    pub fn show(
+        &mut self,
+        pieces: Vec<Piece>,
+        painter: &Painter,
+        window: Rect,
+        now: f64,
+    ) -> Result<()> {
+        let mut old: Vec<Option<(Piece, Visual)>> = std::mem::take(&mut self.shown)
+            .into_iter()
+            .map(Some)
+            .collect();
         let children = self.root.Children()?;
         let mut below: Option<Visual> = None;
         for piece in pieces {
-            let same = old.iter_mut().find(|slot| slot.as_ref().is_some_and(|(known, _)| *known == piece));
+            let same = old
+                .iter_mut()
+                .find(|slot| slot.as_ref().is_some_and(|(known, _)| *known == piece));
             let visual = match same.and_then(Option::take) {
                 Some((_, visual)) => visual,
                 None => {
@@ -113,15 +131,27 @@ impl Stage {
             let mut view = Matrix4x4::translation(0.0, 0.0, 0.0);
             view.M34 = -1.0 / group.depth;
             let stage = self.compositor.CreateContainerVisual()?;
-            stage.SetTransformMatrix(Matrix4x4::translation(-x, -y, 0.0) * view * Matrix4x4::translation(x, y, 0.0))?;
+            stage.SetTransformMatrix(
+                Matrix4x4::translation(-x, -y, 0.0) * view * Matrix4x4::translation(x, y, 0.0),
+            )?;
             stage.Children()?.InsertAtTop(&outer)?;
             outer = stage.cast()?;
         }
-        if group.masks.is_empty() { Ok(outer) } else { self.masked(&outer, group, painter, window) }
+        if group.masks.is_empty() {
+            Ok(outer)
+        } else {
+            self.masked(&outer, group, painter, window)
+        }
     }
 
     /// 在动的东西上面盖一张不动的遮罩：先当成一张图，再按遮罩露出来
-    fn masked(&self, inside: &Visual, group: &Group, painter: &Painter, window: Rect) -> Result<Visual> {
+    fn masked(
+        &self,
+        inside: &Visual,
+        group: &Group,
+        painter: &Painter,
+        window: Rect,
+    ) -> Result<Visual> {
         // 遮罩就是一块涂满的方框，按同样的裁剪、渐隐画出来
         let mask = painter.picture(&[cover(group, window)], window);
         let area = mask.area();
@@ -150,7 +180,11 @@ impl Stage {
             What::Opacity => &[h!("Opacity").clone()],
             What::Rotate => &[h!("RotationAngleInDegrees").clone()],
             What::Turn => {
-                visual.SetRotationAxis(Vector3 { X: 1.0, Y: 0.0, Z: 0.0 })?;
+                visual.SetRotationAxis(Vector3 {
+                    X: 1.0,
+                    Y: 0.0,
+                    Z: 0.0,
+                })?;
                 visual.SetBackfaceVisibility(CompositionBackfaceVisibility::Hidden)?;
                 &[h!("RotationAngleInDegrees").clone()]
             }
@@ -187,7 +221,9 @@ impl Stage {
             return self.compositor.CreateLinearEasingFunction()?.cast();
         }
         let [x1, y1, x2, y2] = curve.0;
-        self.compositor.CreateCubicBezierEasingFunction(v2(x1, y1), v2(x2, y2))?.cast()
+        self.compositor
+            .CreateCubicBezierEasingFunction(v2(x1, y1), v2(x2, y2))?
+            .cast()
     }
 
     fn sprite(&self, area: Rect) -> Result<SpriteVisual> {
@@ -217,7 +253,10 @@ impl Stage {
     fn upload(&self, canvas: &Canvas) -> Result<ICompositionSurface> {
         let (w, h) = (canvas.w.max(1), canvas.h.max(1));
         let surface = self.graphics.CreateDrawingSurface2(
-            SizeInt32 { Width: w as i32, Height: h as i32 },
+            SizeInt32 {
+                Width: w as i32,
+                Height: h as i32,
+            },
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             DirectXAlphaMode::Premultiplied,
         )?;
@@ -228,9 +267,23 @@ impl Stage {
         unsafe {
             let texture: ID3D11Texture2D = target.BeginDraw(None, &mut at)?;
             let (left, top) = (at.x as u32, at.y as u32);
-            let block = D3D11_BOX { left, top, front: 0, right: left + w as u32, bottom: top + h as u32, back: 1 };
+            let block = D3D11_BOX {
+                left,
+                top,
+                front: 0,
+                right: left + w as u32,
+                bottom: top + h as u32,
+                back: 1,
+            };
             if !bytes.is_empty() {
-                self.context.UpdateSubresource(&texture, 0, Some(&block), bytes.as_ptr().cast(), w as u32 * 4, 0);
+                self.context.UpdateSubresource(
+                    &texture,
+                    0,
+                    Some(&block),
+                    bytes.as_ptr().cast(),
+                    w as u32 * 4,
+                    0,
+                );
             }
             target.EndDraw()?;
         }
@@ -239,6 +292,16 @@ impl Stage {
 }
 
 fn cover(group: &Group, window: Rect) -> Draw {
-    let whole = Draw::Box(Round { rect: window, radii: [[0.0; 2]; 4] }, Fill::Flat([1.0; 4]));
-    Draw::Group(Group { masks: group.masks.clone(), kids: vec![whole], ..Group::default() })
+    let whole = Draw::Box(
+        Round {
+            rect: window,
+            radii: [[0.0; 2]; 4],
+        },
+        Fill::Flat([1.0; 4]),
+    );
+    Draw::Group(Group {
+        masks: group.masks.clone(),
+        kids: vec![whole],
+        ..Group::default()
+    })
 }

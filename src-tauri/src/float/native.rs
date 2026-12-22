@@ -10,13 +10,13 @@ use tauri::{AppHandle, Runtime};
 
 use super::content::{View, name};
 use super::feed::{self, Signal, Step};
-use super::placement::{Edge, PAD, Point, Size};
-use super::stage::{Held, Part};
-use crate::desktop::main_window;
+use super::grip::Grip;
+use super::placement::{Edge, Placement, Point, Size};
+use super::stage::{Held, Part, Pose};
+use crate::desktop::{self, main_window};
 use crate::platform::{self, Cursor, Fallible, FloatEvent, FloatWindow, Glance, Waker};
-use crate::skin::draw::{Draw, Group, Mask, Piece, Round};
+use crate::skin::draw::Round;
 use crate::skin::format::Tap;
-use crate::skin::look::Rgba;
 use crate::skin::motion::{Curve, Timing, Track};
 use crate::skin::{self, Player};
 
@@ -34,12 +34,6 @@ const WAKE: Timing = timing(0.5, EASE, 0.0);
 const GRIP: Timing = timing(0.25, EASE, 0.0);
 /// 换了贴的边，放大的中心慢慢移过去
 const PIVOT: Timing = timing(0.34, EASE, 0.0);
-
-/// 拖角的颜色：浅色、深色
-const GRIP_COLOR: [Rgba; 2] = [
-    [134.0 / 255.0, 134.0 / 255.0, 139.0 / 255.0, 1.0],
-    [142.0 / 255.0, 142.0 / 255.0, 147.0 / 255.0, 1.0],
-];
 
 const fn timing(seconds: f64, curve: Curve, delay: f64) -> Timing {
     Timing {
@@ -117,7 +111,8 @@ struct Scene {
     pivot: Track,
     body: Round,
     taps: Vec<(Tap, Round)>,
-    corner: Vec<[f32; 2]>,
+    /// 能按的时候才有
+    grip: Option<Grip>,
 }
 
 #[derive(Default)]
@@ -256,7 +251,7 @@ impl<R: Runtime> Runner<R> {
             pivot: Track::still(Vec::new()),
             body: Round::default(),
             taps: Vec::new(),
-            corner: Vec::new(),
+            grip: None,
         })
     }
 
@@ -305,6 +300,7 @@ impl<R: Runtime> Runner<R> {
                     eprintln!("{err}");
                 }
             }),
+            FloatEvent::Click => self.leave_to(|app| desktop::switch_timer(app, true)),
             FloatEvent::Zoom(by) => self.leave_to(move |app| super::zoom(app, by * ZOOM_STEP)),
             FloatEvent::Rescaled(dpr) => self.send(Signal::Rescaled(dpr)),
             FloatEvent::System => {
@@ -379,7 +375,7 @@ impl<R: Runtime> Runner<R> {
         };
         if scene.taps.iter().any(|(_, round)| round.has(at)) {
             Part::Toggle
-        } else if inside(&scene.corner, at) && !scene.body.has(at) {
+        } else if scene.grip.is_some_and(|grip| grip.has(at)) {
             Part::Grip
         } else {
             Part::Body
@@ -387,8 +383,9 @@ impl<R: Runtime> Runner<R> {
     }
 
     fn touches(&self, at: [f32; 2]) -> bool {
-        let on = |scene: &Scene| scene.body.has(at) || inside(&scene.corner, at);
-        self.scene.as_ref().is_some_and(on)
+        self.scene
+            .as_ref()
+            .is_some_and(|scene| scene.body.has(at) || scene.grip.is_some_and(|grip| grip.has(at)))
     }
 
     /* ---------- 画 ---------- */
@@ -427,13 +424,13 @@ impl<R: Runtime> Runner<R> {
             _ => 0.0,
         };
         glide(&mut self.grip, vec![clear], GRIP, self.calm, now);
-        scene.corner = if clear > 0.0 {
-            scene.arc()
-        } else {
-            Vec::new()
-        };
+        let grip = Grip::new(&scene.body, scene.size.radius, scene.view.pose);
+        scene.grip = (clear > 0.0).then_some(grip);
         let mut pieces = frame.pieces;
-        pieces.extend(scene.grip(self.grip.at(now)[0]));
+        let clear = self.grip.at(now)[0];
+        if clear > 0.0 {
+            pieces.push(grip.draw(look.dark, clear));
+        }
 
         // 不用时变淡
         let using = self.mouse.at.is_some() || held == Some(Held::Move);
@@ -451,10 +448,21 @@ impl<R: Runtime> Runner<R> {
         };
         let cursor = match (held, over) {
             (Some(Held::Move), _) => Cursor::Grabbing,
-            (Some(Held::Resize), _) | (None, Some(Part::Grip)) => scene.slant(),
+            (Some(Held::Resize), _) | (None, Some(Part::Grip)) => grip.cursor(),
             _ => Cursor::Arrow,
         };
-        self.window.touchable(&scene.body, &scene.corner);
+        let corner = scene.grip.map_or(Vec::new(), |grip| grip.outline());
+        self.window.touchable(&scene.body, &corner);
+        if let Some((_, button)) = scene.taps.first() {
+            let reading = &scene.view.reading;
+            let name = if reading.state.running {
+                "暂停计时"
+            } else {
+                "开始计时"
+            };
+            self.window
+                .describe(&reading.texts.clock, name, button.rect);
+        }
         self.window.cursor(cursor);
         self.window.draw(pieces, glance, now)?;
 
@@ -477,15 +485,20 @@ fn on(on: bool) -> &'static str {
 impl Scene {
     /// 哪个角不动，在窗口的哪里。没贴边的方向在正中间，两边各长一半
     fn dock(&self, (width, height): (f64, f64), dpr: f64) -> ([f32; 2], [f32; 2]) {
-        let axis = |edge, len: f64, before: f64, after: f64| match edge {
-            Some(Edge::Start) => (0.0, before * dpr),
-            Some(Edge::End) => (1.0, len - after * dpr),
-            None => (0.5, (len + (before - after) * dpr) / 2.0),
+        let Pose { ax, ay, .. } = self.view.pose;
+        let placement = Placement {
+            ax,
+            ay,
+            ..Placement::default()
         };
-        let pose = self.view.pose;
-        let x = axis(pose.ax, width, PAD.left, PAD.right);
-        let y = axis(pose.ay, height, PAD.top, PAD.bottom);
-        ([x.0, y.0], [x.1 as f32, y.1 as f32])
+        // 大小为 0 的形状摆在哪，不动的点就在哪
+        let at = placement.shape_in(Size { width, height }, Size::default(), dpr);
+        let part = |edge| match edge {
+            Some(Edge::Start) => 0.0,
+            Some(Edge::End) => 1.0,
+            None => 0.5,
+        };
+        ([part(ax), part(ay)], [at.x as f32, at.y as f32])
     }
 
     /// 悬停放大的中心。贴边时在贴着的那个圆角的弧上，贴边的一侧不会跑出去
@@ -498,92 +511,4 @@ impl Scene {
         };
         [axis(self.view.pose.ax), axis(self.view.pose.ay)].concat()
     }
-
-    /// 拖角在哪个方向：贴着的角的对面，没贴边时在右下
-    fn side(&self) -> [f32; 2] {
-        let sign = |edge| if edge == Some(Edge::End) { -1.0 } else { 1.0 };
-        [sign(self.view.pose.ax), sign(self.view.pose.ay)]
-    }
-
-    fn slant(&self) -> Cursor {
-        let [x, y] = self.side();
-        if x == y { Cursor::Falling } else { Cursor::Rising }
-    }
-
-    /// 那个圆角的圆心、半径，和现在一个逻辑像素多大
-    fn round(&self) -> ([f32; 2], f32, f32) {
-        let (r, [x, y]) = (self.body.rect, self.side());
-        let radius = self.body.radii[0][0];
-        let k = if self.size.radius > 0.0 {
-            radius / self.size.radius
-        } else {
-            1.0
-        };
-        let center = [
-            if x > 0.0 { r.right() - radius } else { r.x + radius },
-            if y > 0.0 { r.bottom() - radius } else { r.y + radius },
-        ];
-        (center, radius, k)
-    }
-
-    /// 贴着悬浮窗圆角的外沿画一小段弧（同心、隔 2px），两头渐隐
-    fn grip(&self, clear: f32) -> Option<Piece> {
-        if clear <= 0.0 {
-            return None;
-        }
-        let ([cx, cy], radius, k) = self.round();
-        let [x, y] = self.side();
-        let color = GRIP_COLOR[usize::from(self.view.look.dark)];
-        // 右下是第 0.25 ~ 0.5 圈
-        let from = match (x > 0.0, y > 0.0) {
-            (true, false) => 0.0,
-            (true, true) => 0.25,
-            (false, true) => 0.5,
-            (false, false) => 0.75,
-        };
-        let arc = Draw::Arc {
-            center: [cx, cy],
-            radius: radius + 3.0 * k,
-            thick: 2.0 * k,
-            span: [from, from + 0.25],
-            round: false,
-            color,
-        };
-        // 沿着弧的方向：一头是 0，另一头是 1，中间三成最清楚
-        let (r, along) = (radius + 4.0 * k, [x, -y]);
-        let zero = (cx * along[0] + cy * along[1]) - r;
-        let ramp = |from: f32, to: f32| Mask::Ramp {
-            along,
-            from: zero + from * 2.0 * r,
-            to: zero + to * 2.0 * r,
-        };
-        Some(Piece::Picture(vec![Draw::Group(Group {
-            masks: vec![ramp(0.2, 0.4), ramp(0.8, 0.6)],
-            opacity: clear,
-            kids: vec![arc],
-            ..Group::default()
-        })]))
-    }
-
-    /// 拖角能按的地方：看得见的那段弧，圆角外沿往外 4px 宽、20° ~ 70°
-    fn arc(&self) -> Vec<[f32; 2]> {
-        let ([cx, cy], radius, k) = self.round();
-        let [x, y] = self.side();
-        let at = |r: f32, step: i32| {
-            let angle = (20.0 + 5.0 * step as f32).to_radians();
-            [cx + x * r * angle.cos(), cy + y * r * angle.sin()]
-        };
-        let out = (0..=10).map(|step| at(radius + 4.0 * k, step));
-        let back = (0..=10).rev().map(|step| at(radius, step));
-        out.chain(back).collect()
-    }
-}
-
-/// 点在不在多边形里
-fn inside(points: &[[f32; 2]], [x, y]: [f32; 2]) -> bool {
-    let next = points.iter().cycle().skip(1);
-    let crossed = points.iter().zip(next).filter(|([ax, ay], [bx, by])| {
-        (*ay > y) != (*by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax
-    });
-    crossed.count() % 2 == 1
 }

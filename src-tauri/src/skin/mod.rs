@@ -178,11 +178,29 @@ macro_rules! cx {
 impl Player {
     /// `calm` 是减弱动画：样子直接换，也不一直转
     pub fn new(skin: Skin, dark: bool, calm: bool, fonts: Rc<dyn Fonts>, view: View) -> Self {
-        let text = |value: &serde_json::Value| value.as_str().map_or_else(|| value.to_string(), str::to_owned);
-        let mut state: State = skin.options.iter().map(|(name, o)| (name.clone(), text(&o.default))).collect();
+        let text = |value: &serde_json::Value| {
+            value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_owned)
+        };
+        let mut state: State = skin
+            .options
+            .iter()
+            .map(|(name, o)| (name.clone(), text(&o.default)))
+            .collect();
         state.extend(["open", "pressed"].map(|name| (name.to_owned(), "false".to_owned())));
         let root = Node::new(skin.expand(&skin.root), None, 0.0, false);
-        Self { skin, dark, calm, fonts, view, state, reading: None, flow: Flow::default(), root }
+        Self {
+            skin,
+            dark,
+            calm,
+            fonts,
+            view,
+            state,
+            reading: None,
+            flow: Flow::default(),
+            root,
+        }
     }
 
     /// 新的读数：每走一秒、开始、暂停、改了已学时给一次
@@ -195,8 +213,19 @@ impl Player {
         } else if was != Some(running) {
             self.flow.run(running, now);
         }
-        let Flags { over, drain, under, level, .. } = reading.state;
-        for (name, on) in [("running", running), ("over", over), ("drain", drain), ("under", under)] {
+        let Flags {
+            over,
+            drain,
+            under,
+            level,
+            ..
+        } = reading.state;
+        for (name, on) in [
+            ("running", running),
+            ("over", over),
+            ("drain", drain),
+            ("under", under),
+        ] {
             self.state.insert(name.to_owned(), on.to_string());
         }
         self.state.insert("level".to_owned(), level.to_string());
@@ -209,7 +238,8 @@ impl Player {
             ("ss", &texts.ss),
             ("sign", &texts.sign),
         ] {
-            self.state.insert(name.to_owned(), (!text.is_empty()).to_string());
+            self.state
+                .insert(name.to_owned(), (!text.is_empty()).to_string());
         }
         self.reading = Some(reading);
         self.apply(now, was.is_none());
@@ -236,20 +266,32 @@ impl Player {
     }
 
     fn apply(&mut self, now: f64, first: bool) {
-        self.root.apply(&cx!(self, now), &self.state, "#000000", first);
+        self.root
+            .apply(&cx!(self, now), &self.state, "#000000", first);
     }
 
     /// 排好以后多大。给了 `state` 就是「要是这样」会多大，展开时变宽多少就是各量一次相减
     pub fn size(&self, state: &[(&str, &str)]) -> Size {
         let mut all = self.state.clone();
-        all.extend(state.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())));
-        let cx = Cx { k: 1.0, ..cx!(self, 0.0) };
+        all.extend(
+            state
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+        );
+        let cx = Cx {
+            k: 1.0,
+            ..cx!(self, 0.0)
+        };
         let mut root = Node::new(self.skin.expand(&self.skin.root), None, 0.0, false);
         root.apply(&cx, &all, "#000000", true);
         let (width, height) = root.natural(&cx);
         let radius = root.get(format::Prop::Radius, 0.0).unwrap_or(vec![0.0; 2]);
         let half = width.min(height) / 2.0;
-        Size { width, height, radius: (radius[0] + radius[1] * half * 2.0).min(half) }
+        Size {
+            width,
+            height,
+            radius: (radius[0] + radius[1] * half * 2.0).min(half),
+        }
     }
 
     /// 这一刻的画面
@@ -274,12 +316,34 @@ impl Player {
     fn draw(&self, cx: &Cx, live: bool) -> Frame {
         let (w, h) = self.root.natural(cx);
         let View { k, dock, at, pivot } = self.view;
-        let rect = Rect { x: at[0] - w * dock[0], y: at[1] - h * dock[1], w, h };
+        let rect = Rect {
+            x: at[0] - w * dock[0],
+            y: at[1] - h * dock[1],
+            w,
+            h,
+        };
         let pivot = [0, 1].map(|i| [w, h][i] * pivot[i][0] + pivot[i][1] * k);
-        let pen = Pen { cx, until: Cell::new(f64::INFINITY), body: Cell::default(), taps: RefCell::default() };
-        let place = Place { m: Affine::SAME, ink: [0.0, 0.0, 0.0, 1.0], text: None, slide: 0.0, live, canvas: false };
+        let pen = Pen {
+            cx,
+            until: Cell::new(f64::INFINITY),
+            body: Cell::default(),
+            taps: RefCell::default(),
+        };
+        let place = Place {
+            m: Affine::SAME,
+            ink: [0.0, 0.0, 0.0, 1.0],
+            text: None,
+            slide: 0.0,
+            live,
+            canvas: false,
+        };
         let mut draws = Vec::new();
         pen.node(&self.root, rect, Some(pivot), &place, &mut draws);
-        Frame { pieces: split(draws), until: pen.until.get(), body: pen.body.get(), taps: pen.taps.take() }
+        Frame {
+            pieces: split(draws),
+            until: pen.until.get(),
+            body: pen.body.get(),
+            taps: pen.taps.take(),
+        }
     }
 }

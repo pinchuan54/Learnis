@@ -7,8 +7,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowRect, GetWindowThreadProcessId,
-    HWND_TOPMOST, IsWindowVisible, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
-    SetWindowPos,
+    HWND_TOPMOST, IsWindowVisible, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos,
 };
 use windows::core::BOOL;
 
@@ -55,8 +55,9 @@ unsafe extern "system" fn check(window: HWND, param: LPARAM) -> BOOL {
     let search = unsafe { &mut *(param.0 as *mut Search) };
     if window != search.target {
         // SAFETY：只读取窗口信息
-        search.covered = unsafe { shown(window) && !own_menu(window) && !owned(window, search.target) }
-            && overlaps(&search.rect, &unsafe { rect(window) });
+        search.covered =
+            unsafe { shown(window) && !own_menu(window) && !owned(window, search.target) }
+                && overlaps(&search.rect, &unsafe { rect(window) });
     }
     (window != search.target && !search.covered).into()
 }

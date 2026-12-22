@@ -39,15 +39,30 @@ impl Rect {
     /// 四条边各自取整，浏览器画方框前都这么做
     pub fn snap(&self) -> Self {
         let (x, y) = (self.x.round(), self.y.round());
-        Self { x, y, w: self.right().round() - x, h: self.bottom().round() - y }
+        Self {
+            x,
+            y,
+            w: self.right().round() - x,
+            h: self.bottom().round() - y,
+        }
     }
     pub fn grow(&self, by: f32) -> Self {
-        Self { x: self.x - by, y: self.y - by, w: self.w + by * 2.0, h: self.h + by * 2.0 }
+        Self {
+            x: self.x - by,
+            y: self.y - by,
+            w: self.w + by * 2.0,
+            h: self.h + by * 2.0,
+        }
     }
     /// 装得下两个的
     pub fn union(self, other: Self) -> Self {
         let (x, y) = (self.x.min(other.x), self.y.min(other.y));
-        Self { x, y, w: self.right().max(other.right()) - x, h: self.bottom().max(other.bottom()) - y }
+        Self {
+            x,
+            y,
+            w: self.right().max(other.right()) - x,
+            h: self.bottom().max(other.bottom()) - y,
+        }
     }
     /// 重叠的部分
     pub fn intersect(self, other: Self) -> Self {
@@ -107,19 +122,36 @@ fn unit(v: f32) -> f32 {
 
 pub fn path_numbers(path: &str) -> Vec<f32> {
     let numbers = path.split(|c: char| c.is_ascii_uppercase() || c == ' ');
-    numbers.filter(|s| !s.is_empty()).map(|s| s.parse().expect("路径里的数")).collect()
+    numbers
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse().expect("路径里的数"))
+        .collect()
 }
 
 /// 一直在动的：每隔几秒一遍的，和跟着秒走的
 fn loops(value: &Value) -> bool {
-    matches!(value, Value::Every { .. } | Value::By { by: By::Minute, .. })
+    matches!(
+        value,
+        Value::Every { .. } | Value::By { by: By::Minute, .. }
+    )
 }
 
 fn mix(keys: &[(f32, Num)], phase: f32) -> Num {
-    let next = keys.iter().position(|key| key.0 >= phase).unwrap_or(keys.len() - 1).max(1);
+    let next = keys
+        .iter()
+        .position(|key| key.0 >= phase)
+        .unwrap_or(keys.len() - 1)
+        .max(1);
     let ((from, a), (to, b)) = (keys[next - 1], keys[next]);
-    let k = if to > from { (phase - from) / (to - from) } else { 1.0 };
-    Num { px: a.px + (b.px - a.px) * k, part: a.part + (b.part - a.part) * k }
+    let k = if to > from {
+        (phase - from) / (to - from)
+    } else {
+        1.0
+    };
+    Num {
+        px: a.px + (b.px - a.px) * k,
+        part: a.part + (b.part - a.part) * k,
+    }
 }
 
 /// 不自己动的值现在是多少；一直在动的取它起步时的样子
@@ -158,16 +190,27 @@ pub fn motion(value: &Value, what: What, cx: &Cx, px: &dyn Fn(Num) -> f32) -> Mo
     let mut phase = (at / seconds).rem_euclid(1.0);
     if back {
         // 倒着走一遍，等于把路上的值反过来排
-        keys = keys.into_iter().rev().map(|(at, v, ease)| (1.0 - at, v, ease)).collect();
+        keys = keys
+            .into_iter()
+            .rev()
+            .map(|(at, v, ease)| (1.0 - at, v, ease))
+            .collect();
         phase = 1.0 - phase;
     }
-    Motion { what, keys, seconds, start: cx.now - phase * seconds, forever: true }
+    Motion {
+        what,
+        keys,
+        seconds,
+        start: cx.now - phase * seconds,
+        forever: true,
+    }
 }
 
 /// 只有图形
 fn drawn(layer: &Layer) -> bool {
     let shape = layer.look.has(Prop::Path) || layer.look.has(Prop::Circle);
-    let plain = layer.own.text.is_none() && !layer.look.has(Prop::Fill) && !layer.own.children.is_empty();
+    let plain =
+        layer.own.text.is_none() && !layer.look.has(Prop::Fill) && !layer.own.children.is_empty();
     (shape || plain) && layer.own.children.iter().all(drawn)
 }
 
@@ -182,9 +225,13 @@ impl Node {
                 Some(Repeat::Turn { rotate, count }) => (rotate, count),
                 _ => (0.0, 1),
             };
-            kids.extend((0..count).map(|i| Self::new(kid.clone(), show, step * i as f32, inside || canvas)));
+            kids.extend(
+                (0..count).map(|i| Self::new(kid.clone(), show, step * i as f32, inside || canvas)),
+            );
         }
-        let written = |&&prop: &&Prop| layer.look.has(prop) || layer.own.when.iter().any(|rule| rule.set.has(prop));
+        let written = |&&prop: &&Prop| {
+            layer.look.has(prop) || layer.own.when.iter().any(|rule| rule.set.has(prop))
+        };
         let props = Prop::ALL.iter().filter(written).copied().collect();
         Self {
             props,
@@ -207,7 +254,10 @@ impl Node {
         let own = &self.layer.own;
         let shown = |show: Option<Show>| show.map_or("", |show| cx.reading.texts.get(show));
         let first = first || !self.on;
-        self.on = own.r#if.as_ref().is_none_or(|condition| holds(condition, state))
+        self.on = own
+            .r#if
+            .as_ref()
+            .is_none_or(|condition| holds(condition, state))
             && (own.show.is_none() || !shown(own.show).is_empty());
         if !self.on {
             return;
@@ -221,10 +271,17 @@ impl Node {
                 continue;
             }
             let (to, driven) = target(&self.look, prop, cx, &ink);
-            let track = self.tracks.entry(prop).or_insert_with(|| Track::still(Vec::new()));
+            let track = self
+                .tracks
+                .entry(prop)
+                .or_insert_with(|| Track::still(Vec::new()));
             // 跟着读数一格一格走的，没写明过渡、或者只走了不到一个像素，就直接到位；铺满的小方块换颜色也是
             let here = track.at(cx.now);
-            let step = here.iter().zip(&to).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+            let step = here
+                .iter()
+                .zip(&to)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f32::max);
             let tiled = matches!(self.layer.own.repeat, Some(Repeat::Row { .. }));
             if first || cx.calm || tiled || driven && (!aim.eased(prop) || step < 0.004) {
                 *track = Track::still(to);
@@ -240,7 +297,10 @@ impl Node {
             match own.change.as_ref().map(|change| change.each) {
                 Some(Some(_)) => self.spell(&text, moves, cx.now),
                 Some(None) if moves => {
-                    self.turn = Some(Turn { was: std::mem::take(&mut self.text), since: cx.now });
+                    self.turn = Some(Turn {
+                        was: std::mem::take(&mut self.text),
+                        since: cx.now,
+                    });
                 }
                 _ => {}
             }
@@ -259,20 +319,35 @@ impl Node {
         let mut extra = slots.len().saturating_sub(count);
         if moves {
             for slot in &mut slots[..extra] {
-                *slot = Slot { ch: slot.ch, was: None, since: now, grow: -1 };
+                *slot = Slot {
+                    ch: slot.ch,
+                    was: None,
+                    since: now,
+                    grow: -1,
+                };
             }
         } else {
             slots.drain(..extra);
             extra = 0;
         }
         let fresh = count - (slots.len() - extra);
-        let empty = Slot { ch: ' ', was: None, since: now, grow: i8::from(moves) };
+        let empty = Slot {
+            ch: ' ',
+            was: None,
+            since: now,
+            grow: i8::from(moves),
+        };
         slots.splice(extra..extra, std::iter::repeat_n(empty, fresh));
         for (i, (slot, ch)) in slots[extra..].iter_mut().zip(text.chars()).enumerate() {
             if i < fresh {
                 slot.ch = ch;
             } else if slot.ch != ch {
-                *slot = Slot { ch, was: moves.then_some(slot.ch), since: now, grow: 0 };
+                *slot = Slot {
+                    ch,
+                    was: moves.then_some(slot.ch),
+                    since: now,
+                    grow: 0,
+                };
             }
         }
     }
@@ -281,13 +356,19 @@ impl Node {
     pub fn busy(&self, now: f64) -> bool {
         self.on
             && (self.tracks.values().any(|track| track.live(now))
-                || self.slots.iter().any(|slot| slot.grow != 0 && now < slot.since + GROW.0)
+                || self
+                    .slots
+                    .iter()
+                    .any(|slot| slot.grow != 0 && now < slot.since + GROW.0)
                 || self.kids.iter().any(|kid| kid.busy(now)))
     }
 
     /// 一项现在的值，没写是 None
     pub fn get(&self, prop: Prop, now: f64) -> Option<Vec<f32>> {
-        self.tracks.get(&prop).map(|track| track.at(now)).filter(|value| !value.is_empty())
+        self.tracks
+            .get(&prop)
+            .map(|track| track.at(now))
+            .filter(|value| !value.is_empty())
     }
 
     pub fn one(&self, prop: Prop, now: f64) -> Option<f32> {
@@ -295,7 +376,8 @@ impl Node {
     }
 
     pub fn rgba(&self, prop: Prop, now: f64) -> Option<Rgba> {
-        self.get(prop, now).map(|value| value.try_into().expect("颜色有四个分量"))
+        self.get(prop, now)
+            .map(|value| value.try_into().expect("颜色有四个分量"))
     }
 
     /// 这一项正一直在动
@@ -351,7 +433,10 @@ impl Node {
             1 => k,
             _ => 1.0 - k,
         };
-        ((self.advance(face, slot.ch, cx) * 64.0).ceil() / 64.0 * k, k)
+        (
+            (self.advance(face, slot.ch, cx) * 64.0).ceil() / 64.0 * k,
+            k,
+        )
     }
 
     fn length(&self, prop: Prop, cx: &Cx) -> Option<f32> {
@@ -359,12 +444,15 @@ impl Node {
     }
 
     fn pads(&self, cx: &Cx) -> [f32; 2] {
-        self.get(Prop::Pad, cx.now).map_or([0.0; 2], |pad| [unit(pad[0] * cx.k), unit(pad[1] * cx.k)])
+        self.get(Prop::Pad, cx.now)
+            .map_or([0.0; 2], |pad| [unit(pad[0] * cx.k), unit(pad[1] * cx.k)])
     }
 
     /// 自己摆位置的，不和别的排队
     fn free(&self) -> bool {
-        [Prop::Left, Prop::Right, Prop::Top, Prop::Bottom].iter().any(|&side| self.look.has(side))
+        [Prop::Left, Prop::Right, Prop::Top, Prop::Bottom]
+            .iter()
+            .any(|&side| self.look.has(side))
     }
 
     fn row(&self) -> bool {
@@ -381,14 +469,26 @@ impl Node {
         if let (Some(text), Some(face)) = (&self.layer.own.text, self.face(cx)) {
             h = unit(text.size * text.line * cx.k);
             w = if self.slots.is_empty() {
-                let run: f32 = self.text.chars().map(|ch| self.advance(&face, ch, cx)).sum();
+                let run: f32 = self
+                    .text
+                    .chars()
+                    .map(|ch| self.advance(&face, ch, cx))
+                    .sum();
                 (run * 64.0).ceil() / 64.0
             } else {
-                self.slots.iter().map(|slot| self.cell(slot, &face, cx).0).sum()
+                self.slots
+                    .iter()
+                    .map(|slot| self.cell(slot, &face, cx).0)
+                    .sum()
             };
         }
         let gap = self.length(Prop::Gap, cx).unwrap_or(0.0);
-        for (i, kid) in self.kids.iter().filter(|kid| kid.on && !kid.free()).enumerate() {
+        for (i, kid) in self
+            .kids
+            .iter()
+            .filter(|kid| kid.on && !kid.free())
+            .enumerate()
+        {
             let (kw, kh) = kid.natural(cx);
             h = h.max(kh);
             if self.row() {
@@ -407,28 +507,60 @@ impl Node {
         let [left, right] = self.pads(cx);
         let room = me.w - left - right;
         let gap = self.length(Prop::Gap, cx).unwrap_or(0.0);
-        let sizes: Vec<_> = self.kids.iter().map(|kid| if kid.on { kid.natural(cx) } else { (0.0, 0.0) }).collect();
+        let sizes: Vec<_> = self
+            .kids
+            .iter()
+            .map(|kid| if kid.on { kid.natural(cx) } else { (0.0, 0.0) })
+            .collect();
         // 里面的比自己大时，从左上角开始往外露
-        let lined = self.kids.iter().zip(&sizes).filter(|(kid, _)| kid.on && !kid.free());
-        let (tw, th) = lined.fold((room, me.h), |(w, h), (_, size)| (w.max(size.0), h.max(size.1)));
+        let lined = self
+            .kids
+            .iter()
+            .zip(&sizes)
+            .filter(|(kid, _)| kid.on && !kid.free());
+        let (tw, th) = lined.fold((room, me.h), |(w, h), (_, size)| {
+            (w.max(size.0), h.max(size.1))
+        });
         let mut pen = left;
         let place = |(kid, &(w, h)): (&Self, &(f32, f32))| {
             if !kid.on {
                 return Rect::default();
             }
             if kid.free() {
-                let side = |from, to, size: Option<f32>, own: f32, all: f32, start: f32, room: f32| {
-                    let (from, to) = (kid.length(from, cx), kid.length(to, cx));
-                    match (from, to) {
-                        (Some(a), Some(b)) => (a, size.unwrap_or(all - a - b)),
-                        (Some(a), None) => (a, own),
-                        (None, Some(b)) => (all - b - own, own),
-                        (None, None) => (start + unit((room - own) / 2.0), own),
-                    }
+                let side =
+                    |from, to, size: Option<f32>, own: f32, all: f32, start: f32, room: f32| {
+                        let (from, to) = (kid.length(from, cx), kid.length(to, cx));
+                        match (from, to) {
+                            (Some(a), Some(b)) => (a, size.unwrap_or(all - a - b)),
+                            (Some(a), None) => (a, own),
+                            (None, Some(b)) => (all - b - own, own),
+                            (None, None) => (start + unit((room - own) / 2.0), own),
+                        }
+                    };
+                let (x, w) = side(
+                    Prop::Left,
+                    Prop::Right,
+                    kid.length(Prop::Width, cx),
+                    w,
+                    me.w,
+                    left,
+                    room,
+                );
+                let (y, h) = side(
+                    Prop::Top,
+                    Prop::Bottom,
+                    kid.length(Prop::Height, cx),
+                    h,
+                    me.h,
+                    0.0,
+                    me.h,
+                );
+                return Rect {
+                    x: me.x + x,
+                    y: me.y + y,
+                    w,
+                    h,
                 };
-                let (x, w) = side(Prop::Left, Prop::Right, kid.length(Prop::Width, cx), w, me.w, left, room);
-                let (y, h) = side(Prop::Top, Prop::Bottom, kid.length(Prop::Height, cx), h, me.h, 0.0, me.h);
-                return Rect { x: me.x + x, y: me.y + y, w, h };
             }
             let y = me.y + unit((th - h) / 2.0);
             if self.row() {
@@ -436,7 +568,12 @@ impl Node {
                 pen += w + kid.length(Prop::After, cx).unwrap_or(gap);
                 Rect { x, y, w, h }
             } else {
-                Rect { x: me.x + left + unit((tw - w) / 2.0), y, w, h }
+                Rect {
+                    x: me.x + left + unit((tw - w) / 2.0),
+                    y,
+                    w,
+                    h,
+                }
             }
         };
         self.kids.iter().zip(&sizes).map(place).collect()
@@ -445,7 +582,9 @@ impl Node {
 
 /// 线画哪一段
 fn ends(look: &Look, cx: &Cx) -> [f32; 2] {
-    look.trim.as_ref().map_or([0.0, 1.0], |ends| ends.each_ref().map(|v| still(v, cx.reading).px))
+    look.trim.as_ref().map_or([0.0, 1.0], |ends| {
+        ends.each_ref().map(|v| still(v, cx.reading).px)
+    })
 }
 
 /// 一项要变成的值，写成一串数；第二个是它在跟着读数走
@@ -471,14 +610,20 @@ fn target(look: &Look, prop: Prop, cx: &Cx, ink: &str) -> (Vec<f32>, bool) {
         Prop::Thick => vec![look.thick.unwrap_or(1.0)],
         Prop::Box => one(look.r#box),
         Prop::Path => look.path.as_deref().map_or(Vec::new(), path_numbers),
-        Prop::Radius => look.radius.as_ref().map_or(vec![0.0; 8], |r| r.0.iter().flat_map(|v| num(*v)).collect()),
+        Prop::Radius => look
+            .radius
+            .as_ref()
+            .map_or(vec![0.0; 8], |r| r.0.iter().flat_map(|v| num(*v)).collect()),
         Prop::Ink => paint("ink"),
         // 墨色直接跟着走，不另外过渡，变色时和字同步
         Prop::Fill => match &look.fill {
             Some(Paint::Flat(expr)) if expr != "ink" => paint(expr),
-            Some(Paint::Gradient { stops, .. }) => stops.iter().flat_map(|stop| match stop {
-                Stop::At(_, expr) | Stop::Even(expr) => paint(expr),
-            }).collect(),
+            Some(Paint::Gradient { stops, .. }) => stops
+                .iter()
+                .flat_map(|stop| match stop {
+                    Stop::At(_, expr) | Stop::Even(expr) => paint(expr),
+                })
+                .collect(),
             Some(_) => Vec::new(),
             None => vec![0.0; 4],
         },
@@ -488,14 +633,22 @@ fn target(look: &Look, prop: Prop, cx: &Cx, ink: &str) -> (Vec<f32>, bool) {
             None => vec![0.0; 4],
         },
         Prop::Shadow => look.shadow.as_ref().map_or(Vec::new(), |name| {
-            let list = cx.skin.shadows.get(name).unwrap_or_else(|| panic!("没有这种投影：{name}"));
+            let list = cx
+                .skin
+                .shadows
+                .get(name)
+                .unwrap_or_else(|| panic!("没有这种投影：{name}"));
             let numbers = |(x, y, blur, spread, c): &(f32, f32, f32, f32, String)| {
                 [vec![*x, *y, *blur, *spread], paint(c)].concat()
             };
             list.get(cx.dark).iter().flat_map(numbers).collect()
         }),
         Prop::Trim => {
-            let driven = look.trim.iter().flatten().any(|v| matches!(v, Value::By { .. }));
+            let driven = look
+                .trim
+                .iter()
+                .flatten()
+                .any(|v| matches!(v, Value::By { .. }));
             // 一头顶到端点时，当成整整一条在往外滑，露在外面的不画：这样从「剩下的」变成「学过的」是滑过去的
             let ends = match ends(look, cx) {
                 [from, to] if from == 0.0 => [to - 1.0, to],
@@ -531,7 +684,11 @@ impl Cx<'_> {
             "under" => colors.under.to_owned(),
             "ink" => ink.to_owned(),
             _ => {
-                let own = self.skin.colors.get(name).unwrap_or_else(|| panic!("没有这个颜色：{name}"));
+                let own = self
+                    .skin
+                    .colors
+                    .get(name)
+                    .unwrap_or_else(|| panic!("没有这个颜色：{name}"));
                 own.get(self.dark).clone()
             }
         }
@@ -540,6 +697,11 @@ impl Cx<'_> {
 
 impl Default for Face {
     fn default() -> Self {
-        Self { family: Family::Display, weight: 600, size: 14.0, tabular: true }
+        Self {
+            family: Family::Display,
+            weight: 600,
+            size: 14.0,
+            tabular: true,
+        }
     }
 }

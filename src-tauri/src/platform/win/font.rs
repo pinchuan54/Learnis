@@ -34,7 +34,13 @@ impl IDWritePixelSnapping_Impl for Capture_Impl {
     }
     fn GetCurrentTransform(&self, _: *const c_void, m: *mut DWRITE_MATRIX) -> Result<()> {
         // SAFETY：DirectWrite 传进来的有效输出指针
-        unsafe { *m = DWRITE_MATRIX { m11: 1.0, m22: 1.0, ..Default::default() } };
+        unsafe {
+            *m = DWRITE_MATRIX {
+                m11: 1.0,
+                m22: 1.0,
+                ..Default::default()
+            }
+        };
         Ok(())
     }
     fn GetPixelsPerDip(&self, _: *const c_void) -> Result<f32> {
@@ -61,7 +67,14 @@ impl IDWriteTextRenderer_Impl for Capture_Impl {
         }
         Ok(())
     }
-    fn DrawUnderline(&self, _: *const c_void, _: f32, _: f32, _: *const DWRITE_UNDERLINE, _: Ref<IUnknown>) -> Result<()> {
+    fn DrawUnderline(
+        &self,
+        _: *const c_void,
+        _: f32,
+        _: f32,
+        _: *const DWRITE_UNDERLINE,
+        _: Ref<IUnknown>,
+    ) -> Result<()> {
         Ok(())
     }
     fn DrawStrikethrough(
@@ -96,7 +109,11 @@ impl WinFonts {
     pub fn new() -> Result<Self> {
         // SAFETY：常规的建工厂
         let factory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
-        Ok(Self { factory, runs: RefCell::default(), glyphs: RefCell::default() })
+        Ok(Self {
+            factory,
+            runs: RefCell::default(),
+            glyphs: RefCell::default(),
+        })
     }
 
     /// 字体里没有的字由系统换一种字体
@@ -117,14 +134,22 @@ impl WinFonts {
                 EM,
                 &HSTRING::from("zh-CN"),
             )?;
-            let layout = self.factory.CreateTextLayout(&text, &format, 1000.0, 1000.0)?;
+            let layout = self
+                .factory
+                .CreateTextLayout(&text, &format, 1000.0, 1000.0)?;
             if face.tabular {
                 let tabular = self.factory.CreateTypography()?;
                 tabular.AddFontFeature(DWRITE_FONT_FEATURE {
                     nameTag: DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES,
                     parameter: 1,
                 })?;
-                layout.SetTypography(&tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 })?;
+                layout.SetTypography(
+                    &tabular,
+                    DWRITE_TEXT_RANGE {
+                        startPosition: 0,
+                        length: text.len() as u32,
+                    },
+                )?;
             }
             let capture: IDWriteTextRenderer = Capture(RefCell::new(None)).into();
             layout.Draw(None, &capture, 0.0, 0.0)?;
@@ -135,7 +160,11 @@ impl WinFonts {
 
     fn run(&self, face: &Face, ch: char) -> Run {
         let load = || self.load(face, ch).expect("读取字体");
-        self.runs.borrow_mut().entry(key(face, ch)).or_insert_with(load).clone()
+        self.runs
+            .borrow_mut()
+            .entry(key(face, ch))
+            .or_insert_with(load)
+            .clone()
     }
 
     /// 用三倍横向采样的贴图取平均
@@ -169,8 +198,17 @@ impl WinFonts {
             if !rgb.is_empty() {
                 analysis.CreateAlphaTexture(DWRITE_TEXTURE_CLEARTYPE_3x1, &bounds, &mut rgb)?;
             }
-            let a = rgb.chunks(3).map(|c| (c.iter().map(|&v| u16::from(v)).sum::<u16>() / 3) as u8).collect();
-            Glyph { x: bounds.left, y: bounds.top, w, h, a }
+            let a = rgb
+                .chunks(3)
+                .map(|c| (c.iter().map(|&v| u16::from(v)).sum::<u16>() / 3) as u8)
+                .collect();
+            Glyph {
+                x: bounds.left,
+                y: bounds.top,
+                w,
+                h,
+                a,
+            }
         };
         drop(ManuallyDrop::into_inner(run.fontFace));
         Ok(glyph)
@@ -187,16 +225,21 @@ impl Fonts for WinFonts {
         // SAFETY：写进自己的变量
         unsafe { self.run(face, '0').0.GetMetrics(&mut m) };
         let px = face.size / f32::from(m.designUnitsPerEm);
-        ((f32::from(m.ascent) * px).round(), (f32::from(m.descent) * px).round())
+        (
+            (f32::from(m.ascent) * px).round(),
+            (f32::from(m.descent) * px).round(),
+        )
     }
 
     fn contrast(&self) -> f32 {
         // SAFETY：常规调用
         let params = unsafe { self.factory.CreateRenderingParams() };
-        params.and_then(|params| params.cast::<IDWriteRenderingParams1>()).map_or(1.0, |params| {
-            // SAFETY：同上
-            unsafe { params.GetGrayscaleEnhancedContrast() }
-        })
+        params
+            .and_then(|params| params.cast::<IDWriteRenderingParams1>())
+            .map_or(1.0, |params| {
+                // SAFETY：同上
+                unsafe { params.GetGrayscaleEnhancedContrast() }
+            })
     }
 
     fn glyph(&self, face: &Face, ch: char, quarter: u8) -> Rc<Glyph> {
@@ -206,7 +249,12 @@ impl Fonts for WinFonts {
         if glyphs.len() > 300 && !glyphs.contains_key(&key) {
             glyphs.clear();
         }
-        let draw = || Rc::new(self.raster(face, ch, f32::from(quarter) / 4.0).expect("画字"));
+        let draw = || {
+            Rc::new(
+                self.raster(face, ch, f32::from(quarter) / 4.0)
+                    .expect("画字"),
+            )
+        };
         glyphs.entry(key).or_insert_with(draw).clone()
     }
 }

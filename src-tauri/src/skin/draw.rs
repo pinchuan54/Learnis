@@ -5,11 +5,11 @@
 
 use std::cell::Cell;
 
+use super::Face;
 use super::format::{Cap, Change, Half, Num, Paint, Prop, Repeat, Side, Stop, Tap, Way};
 use super::look::{Rgba, fade};
 use super::motion::{Curve, Motion, What};
 use super::node::{Cx, Node, Rect, motion, path_numbers};
-use super::Face;
 
 /// 平移、缩放、旋转：`x' = a*x + c*y + e`，`y' = b*x + d*y + f`
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -31,7 +31,14 @@ impl Affine {
     pub fn with(self, first: Self) -> Self {
         let [a, b, c, d, e, f] = self.0;
         let [p, q, r, s, t, u] = first.0;
-        Self([a * p + c * q, b * p + d * q, a * r + c * s, b * r + d * s, a * t + c * u + e, b * t + d * u + f])
+        Self([
+            a * p + c * q,
+            b * p + d * q,
+            a * r + c * s,
+            b * r + d * s,
+            a * t + c * u + e,
+            b * t + d * u + f,
+        ])
     }
     pub fn point(&self, [x, y]: [f32; 2]) -> [f32; 2] {
         let [a, b, c, d, e, f] = self.0;
@@ -52,7 +59,14 @@ impl Affine {
     fn inverse(&self) -> Self {
         let [a, b, c, d, e, f] = self.0;
         let k = 1.0 / (a * d - b * c);
-        Self([d * k, -b * k, -c * k, a * k, (c * f - d * e) * k, (b * e - a * f) * k])
+        Self([
+            d * k,
+            -b * k,
+            -c * k,
+            a * k,
+            (c * f - d * e) * k,
+            (b * e - a * f) * k,
+        ])
     }
     /// 没有转、没有翻过来，方框变形后还是方框
     fn upright(&self) -> bool {
@@ -61,8 +75,16 @@ impl Affine {
     }
     /// 变形以后刚好装得下它的方框
     fn rect(&self, r: Rect) -> Rect {
-        let corners = [[r.x, r.y], [r.right(), r.y], [r.right(), r.bottom()], [r.x, r.bottom()]];
-        bounds(&[Line { points: corners.map(|p| self.point(p)).to_vec(), closed: true }])
+        let corners = [
+            [r.x, r.y],
+            [r.right(), r.y],
+            [r.right(), r.bottom()],
+            [r.x, r.bottom()],
+        ];
+        bounds(&[Line {
+            points: corners.map(|p| self.point(p)).to_vec(),
+            closed: true,
+        }])
     }
 }
 
@@ -76,29 +98,51 @@ pub struct Round {
 impl Round {
     fn placed(&self, m: &Affine) -> Self {
         let scale = m.scale();
-        Self { rect: m.rect(self.rect), radii: self.radii.map(|r| r.map(|v| v * scale)) }
+        Self {
+            rect: m.rect(self.rect),
+            radii: self.radii.map(|r| r.map(|v| v * scale)),
+        }
     }
 
     /// 四边都往外 `by`；直角还是直角
     fn grow(mut self, by: f32) -> Self {
         self.rect = self.rect.grow(by);
-        self.radii.iter_mut().flatten().filter(|r| **r > 0.0).for_each(|r| *r = (*r + by).max(0.0));
+        self.radii
+            .iter_mut()
+            .flatten()
+            .filter(|r| **r > 0.0)
+            .for_each(|r| *r = (*r + by).max(0.0));
         self
     }
 
     /// 转了、翻过来以后的一圈边
     fn outline(&self, m: &Affine) -> Vec<Line> {
         let r = &self.rect;
-        let corners = [(r.x, r.y, 1.0, 1.0), (r.right(), r.y, -1.0, 1.0), (r.right(), r.bottom(), -1.0, -1.0), (r.x, r.bottom(), 1.0, -1.0)];
-        let corner = |((x, y, right, down), [rx, ry], quarter): ((f32, f32, f32, f32), [f32; 2], f32)| {
-            let count = ((rx + ry).sqrt() * 2.0).ceil().max(1.0);
-            (0..=count as usize).map(move |i| {
-                let (sin, cos) = ((quarter + i as f32 / count) * std::f32::consts::FRAC_PI_2).sin_cos();
-                m.point([x + right * rx + cos * rx, y + down * ry + sin * ry])
-            })
-        };
-        let all = corners.into_iter().zip(self.radii).zip([2.0, 3.0, 0.0, 1.0]);
-        vec![Line { points: all.flat_map(|((at, radii), quarter)| corner((at, radii, quarter))).collect(), closed: true }]
+        let corners = [
+            (r.x, r.y, 1.0, 1.0),
+            (r.right(), r.y, -1.0, 1.0),
+            (r.right(), r.bottom(), -1.0, -1.0),
+            (r.x, r.bottom(), 1.0, -1.0),
+        ];
+        let corner =
+            |((x, y, right, down), [rx, ry], quarter): ((f32, f32, f32, f32), [f32; 2], f32)| {
+                let count = ((rx + ry).sqrt() * 2.0).ceil().max(1.0);
+                (0..=count as usize).map(move |i| {
+                    let (sin, cos) =
+                        ((quarter + i as f32 / count) * std::f32::consts::FRAC_PI_2).sin_cos();
+                    m.point([x + right * rx + cos * rx, y + down * ry + sin * ry])
+                })
+            };
+        let all = corners
+            .into_iter()
+            .zip(self.radii)
+            .zip([2.0, 3.0, 0.0, 1.0]);
+        vec![Line {
+            points: all
+                .flat_map(|((at, radii), quarter)| corner((at, radii, quarter)))
+                .collect(),
+            closed: true,
+        }]
     }
 }
 
@@ -106,22 +150,58 @@ impl Round {
 pub enum Fill {
     Flat(Rgba),
     /// 往下或从中心往外的渐变。`from` 把窗口里的点换算到它铺满的方框里，两边都是 0 ~ 1
-    Gradient { out: bool, from: Affine, stops: Vec<(f32, Rgba)> },
+    Gradient {
+        out: bool,
+        from: Affine,
+        stops: Vec<(f32, Rgba)>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Draw {
     Box(Round, Fill),
     /// 方框的投影，只画在 `hole` 外面
-    Shadow { of: Round, sigma: f32, color: Rgba, hole: Round },
+    Shadow {
+        of: Round,
+        sigma: f32,
+        color: Rgba,
+        hole: Round,
+    },
     /// 图形的投影
-    Drop { of: Vec<Draw>, shift: [f32; 2], sigma: f32, color: Rgba },
+    Drop {
+        of: Vec<Draw>,
+        shift: [f32; 2],
+        sigma: f32,
+        color: Rgba,
+    },
     /// 圆上的一段，从 12 点起顺时针，`span` 是第几圈到第几圈
-    Arc { center: [f32; 2], radius: f32, thick: f32, span: [f32; 2], round: bool, color: Rgba },
-    Area { lines: Vec<Line>, fill: Fill },
-    Stroke { lines: Vec<Line>, thick: f32, round: bool, color: Rgba },
+    Arc {
+        center: [f32; 2],
+        radius: f32,
+        thick: f32,
+        span: [f32; 2],
+        round: bool,
+        color: Rgba,
+    },
+    Area {
+        lines: Vec<Line>,
+        fill: Fill,
+    },
+    Stroke {
+        lines: Vec<Line>,
+        thick: f32,
+        round: bool,
+        color: Rgba,
+    },
     /// 一个字：`at` 是基线的起点，`slide` 是滚动途中又往下移了多少，`clip` 是左右能露到哪
-    Glyph { face: Face, ch: char, at: [f32; 2], slide: f32, clip: [f32; 2], color: Rgba },
+    Glyph {
+        face: Face,
+        ch: char,
+        at: [f32; 2],
+        slide: f32,
+        clip: [f32; 2],
+        color: Rgba,
+    },
     Group(Group),
 }
 
@@ -134,8 +214,25 @@ pub struct Line {
 /// 这些点占多大地方
 pub fn bounds(lines: &[Line]) -> Rect {
     let mut all = lines.iter().flat_map(|line| &line.points);
-    let Some(&[x, y]) = all.next() else { return Rect::default() };
-    all.fold(Rect { x, y, w: 0.0, h: 0.0 }, |r, &[x, y]| r.union(Rect { x, y, w: 0.0, h: 0.0 }))
+    let Some(&[x, y]) = all.next() else {
+        return Rect::default();
+    };
+    all.fold(
+        Rect {
+            x,
+            y,
+            w: 0.0,
+            h: 0.0,
+        },
+        |r, &[x, y]| {
+            r.union(Rect {
+                x,
+                y,
+                w: 0.0,
+                h: 0.0,
+            })
+        },
+    )
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -191,8 +288,17 @@ impl Group {
         if self.kids.is_empty() || self.opacity <= 0.0 {
             return;
         }
-        let plain = Self { kids: Vec::new(), center: self.center, depth: self.depth, ..Self::default() };
-        if (Self { kids: Vec::new(), ..self.clone() }) == plain {
+        let plain = Self {
+            kids: Vec::new(),
+            center: self.center,
+            depth: self.depth,
+            ..Self::default()
+        };
+        if (Self {
+            kids: Vec::new(),
+            ..self.clone()
+        }) == plain
+        {
             out.extend(self.kids);
         } else {
             out.push(Draw::Group(self));
@@ -235,8 +341,14 @@ pub fn split(draws: Vec<Draw>) -> Vec<Piece> {
         }
         for kid in kids {
             out.push(match kid {
-                Piece::Picture(kids) => Piece::Picture(vec![Draw::Group(Group { kids, ..group.clone() })]),
-                Piece::Moving { group: mut inner, kids } => {
+                Piece::Picture(kids) => Piece::Picture(vec![Draw::Group(Group {
+                    kids,
+                    ..group.clone()
+                })]),
+                Piece::Moving {
+                    group: mut inner,
+                    kids,
+                } => {
                     inner.masks.extend_from_slice(&group.masks);
                     inner.opacity *= group.opacity;
                     Piece::Moving { group: inner, kids }
@@ -275,7 +387,12 @@ pub struct Pen<'a> {
 const K0: Curve = Curve::LINEAR;
 
 fn wrap(kids: Vec<Draw>, masks: Vec<Mask>, out: &mut Vec<Draw>) {
-    Group { masks, kids, ..Group::default() }.put(out);
+    Group {
+        masks,
+        kids,
+        ..Group::default()
+    }
+    .put(out);
 }
 
 impl Pen<'_> {
@@ -293,7 +410,11 @@ impl Pen<'_> {
         out: &mut Vec<Draw>,
         draw: &dyn Fn(&Place, &mut Vec<Draw>),
     ) {
-        let mut group = Group { center, depth, ..Group::default() };
+        let mut group = Group {
+            center,
+            depth,
+            ..Group::default()
+        };
         let mut place = place.clone();
         if place.live {
             group.motions = motions;
@@ -323,7 +444,14 @@ impl Pen<'_> {
     }
 
     /// 画一层和它里面的。`rect` 是没变形时的位置；`pivot` 换掉缩放的中心，从左上角算起（最外层用）
-    pub fn node(&self, node: &Node, rect: Rect, pivot: Option<[f32; 2]>, place: &Place, out: &mut Vec<Draw>) {
+    pub fn node(
+        &self,
+        node: &Node,
+        rect: Rect,
+        pivot: Option<[f32; 2]>,
+        place: &Place,
+        out: &mut Vec<Draw>,
+    ) {
         if !node.on {
             return;
         }
@@ -333,20 +461,41 @@ impl Pen<'_> {
         if redraw {
             self.by(cx.now + 1.0 / 12.0);
         }
-        let mut place = Place { live: place.live && !redraw, ..place.clone() };
+        let mut place = Place {
+            live: place.live && !redraw,
+            ..place.clone()
+        };
 
         let scale = place.m.scale();
         let mut motions = Vec::new();
-        let mut take = |prop, what, rest: f32, px: &dyn Fn(Num) -> f32, unit: f32| match node.looping(prop) {
-            Some(value) if !cx.calm => {
-                motions.push(motion(value, what, cx, &|v| px(v) * unit));
-                rest
-            }
-            _ => node.get(prop, cx.now).map_or(rest, |v| px(Num { px: v[0], part: v[1] })),
-        };
+        let mut take =
+            |prop, what, rest: f32, px: &dyn Fn(Num) -> f32, unit: f32| match node.looping(prop) {
+                Some(value) if !cx.calm => {
+                    motions.push(motion(value, what, cx, &|v| px(v) * unit));
+                    rest
+                }
+                _ => node.get(prop, cx.now).map_or(rest, |v| {
+                    px(Num {
+                        px: v[0],
+                        part: v[1],
+                    })
+                }),
+            };
         let plain = |v: Num| v.px;
-        let x = take(Prop::X, What::X, 0.0, &|v| v.px * k + v.part * rect.w, scale);
-        let y = take(Prop::Y, What::Y, 0.0, &|v| v.px * k + v.part * rect.h, scale);
+        let x = take(
+            Prop::X,
+            What::X,
+            0.0,
+            &|v| v.px * k + v.part * rect.w,
+            scale,
+        );
+        let y = take(
+            Prop::Y,
+            What::Y,
+            0.0,
+            &|v| v.px * k + v.part * rect.h,
+            scale,
+        );
         let size = take(Prop::Scale, What::Scale, 1.0, &plain, 1.0);
         let wide = take(Prop::ScaleX, What::ScaleX, 1.0, &plain, 1.0);
         let turn = take(Prop::Rotate, What::Rotate, 0.0, &plain, 1.0) + node.turned;
@@ -355,7 +504,9 @@ impl Pen<'_> {
             return;
         }
         // 放大、转动的，左上角先对齐到整像素，和浏览器一样
-        let turning = motions.iter().any(|motion| matches!(motion.what, What::Scale | What::ScaleX | What::Rotate));
+        let turning = motions
+            .iter()
+            .any(|motion| matches!(motion.what, What::Scale | What::ScaleX | What::Rotate));
         let mut rect = rect;
         if !place.canvas && (turning || [turn, size - 1.0, wide - 1.0] != [0.0; 3]) {
             (rect.x, rect.y) = (rect.x.round(), rect.y.round());
@@ -371,36 +522,88 @@ impl Pen<'_> {
         if node.canvas && rect.w > 0.0 && rect.h > 0.0 {
             // 画布的四条边都取整，里面跟着挪、缩放一点点
             let whole = rect.snap();
-            let fit = Affine([whole.w / rect.w, 0.0, 0.0, whole.h / rect.h, whole.x, whole.y]);
+            let fit = Affine([
+                whole.w / rect.w,
+                0.0,
+                0.0,
+                whole.h / rect.h,
+                whole.x,
+                whole.y,
+            ]);
             place.m = place.m.with(fit).with(Affine::shift(-rect.x, -rect.y));
             place.canvas = true;
         }
         if let Some(tap) = node.layer.own.tap {
-            self.taps.borrow_mut().push((tap, self.round(node, rect).placed(&place.m)));
+            self.taps
+                .borrow_mut()
+                .push((tap, self.round(node, rect).placed(&place.m)));
         }
         if pivot.is_some() {
             self.body.set(self.round(node, rect).placed(&place.m));
         }
 
         // 整层换字的也单独一张，别处变了它不用重画
-        let card = place.live && node.layer.own.change.as_ref().is_some_and(|change| change.each.is_none());
-        let mut group = Group { opacity: opacity.min(1.0), apart: redraw || card, ..Group::default() };
-        self.moved(motions, center, 0.0, &place, &mut group.kids, &|place, out| self.change(node, rect, place, out));
+        let card = place.live
+            && node
+                .layer
+                .own
+                .change
+                .as_ref()
+                .is_some_and(|change| change.each.is_none());
+        let mut group = Group {
+            opacity: opacity.min(1.0),
+            apart: redraw || card,
+            ..Group::default()
+        };
+        self.moved(
+            motions,
+            center,
+            0.0,
+            &place,
+            &mut group.kids,
+            &|place, out| self.change(node, rect, place, out),
+        );
         group.put(out);
     }
 
     /// 整层一起换字的，正在换就播，不然照常画
     fn change(&self, node: &Node, rect: Rect, place: &Place, out: &mut Vec<Draw>) {
-        let change = node.layer.own.change.as_ref().filter(|change| change.each.is_none());
+        let change = node
+            .layer
+            .own
+            .change
+            .as_ref()
+            .filter(|change| change.each.is_none());
         let Some(change) = change else {
             return self.body(node, rect, place, out);
         };
-        let turn = node.turn.as_ref().filter(|turn| self.cx.now < turn.since + length(change));
+        let turn = node
+            .turn
+            .as_ref()
+            .filter(|turn| self.cx.now < turn.since + length(change));
         match turn {
-            Some(turn) => self.play(change, turn.since, rect, 0.0, place, out, &|side, place, out| {
-                let text = (side == Side::Old).then(|| turn.was.clone()).or(place.text.clone());
-                self.body(node, rect, &Place { text, ..place.clone() }, out);
-            }),
+            Some(turn) => self.play(
+                change,
+                turn.since,
+                rect,
+                0.0,
+                place,
+                out,
+                &|side, place, out| {
+                    let text = (side == Side::Old)
+                        .then(|| turn.was.clone())
+                        .or(place.text.clone());
+                    self.body(
+                        node,
+                        rect,
+                        &Place {
+                            text,
+                            ..place.clone()
+                        },
+                        out,
+                    );
+                },
+            ),
             None if change.rest => self.body(node, rect, place, out),
             None => {}
         }
@@ -422,7 +625,13 @@ impl Pen<'_> {
         self.by(since + seconds);
         let scale = place.m.scale();
         for part in &change.parts {
-            let motion = |what, keys| Motion { what, keys, seconds, start: since, forever: false };
+            let motion = |what, keys| Motion {
+                what,
+                keys,
+                seconds,
+                start: since,
+                forever: false,
+            };
             let [from, to] = part.time.map(|t| t / seconds as f32);
             // 只在自己那段时间里动，前后停在两头；outside 是那段时间以外的值
             let keys = |[a, b]: [f32; 2], outside: Option<f32>| {
@@ -454,22 +663,36 @@ impl Pen<'_> {
                 motions.push(motion(What::Turn, keys(turn.map(|v| v * dir), None)));
             }
             if part.opacity.is_some() || from > 0.0 || to < 1.0 {
-                motions.push(motion(What::Opacity, keys(part.opacity.unwrap_or([1.0; 2]), Some(0.0))));
+                motions.push(motion(
+                    What::Opacity,
+                    keys(part.opacity.unwrap_or([1.0; 2]), Some(0.0)),
+                ));
             }
-            let center = place.m.point([rect.x + rect.w / 2.0, rect.y + rect.h / 2.0]);
+            let center = place
+                .m
+                .point([rect.x + rect.w / 2.0, rect.y + rect.h / 2.0]);
             let depth = change.perspective.unwrap_or(0.0) * self.cx.k * scale;
             self.moved(motions, center, depth, place, out, &|place, out| {
                 let mut kids = Vec::new();
                 picture(part.show, place, &mut kids);
                 if part.half.is_some() {
-                    let clip = Mask::Clip(Round { rect: place.m.rect(cell.snap()), radii: [[0.0; 2]; 4] });
+                    let clip = Mask::Clip(Round {
+                        rect: place.m.rect(cell.snap()),
+                        radii: [[0.0; 2]; 4],
+                    });
                     wrap(std::mem::take(&mut kids), vec![clip], &mut kids);
                 }
-                let dark = Group { black: true, kids: kids.clone(), ..Group::default() };
+                let dark = Group {
+                    black: true,
+                    kids: kids.clone(),
+                    ..Group::default()
+                };
                 out.extend(kids);
                 if let Some(shade) = part.shade {
                     let shade = motion(What::Opacity, keys(shade, None));
-                    self.moved(vec![shade], center, 0.0, place, out, &|_, out| out.push(Draw::Group(dark.clone())));
+                    self.moved(vec![shade], center, 0.0, place, out, &|_, out| {
+                        out.push(Draw::Group(dark.clone()))
+                    });
                 }
             });
         }
@@ -479,7 +702,10 @@ impl Pen<'_> {
     fn body(&self, node: &Node, rect: Rect, place: &Place, out: &mut Vec<Draw>) {
         let (cx, look) = (self.cx, &node.look);
         let ink = node.rgba(Prop::Ink, cx.now).unwrap_or(place.ink);
-        let place = &Place { ink, ..place.clone() };
+        let place = &Place {
+            ink,
+            ..place.clone()
+        };
         let mut all = Vec::new();
         if look.path.is_some() || look.circle.is_some() {
             self.shape(node, rect, place, &mut all);
@@ -500,7 +726,11 @@ impl Pen<'_> {
             self.node(kid, at, None, place, &mut kids);
         }
         if look.clip == Some(true) {
-            wrap(kids, vec![Mask::Clip(self.round(node, rect).placed(&place.m))], &mut all);
+            wrap(
+                kids,
+                vec![Mask::Clip(self.round(node, rect).placed(&place.m))],
+                &mut all,
+            );
         } else {
             all.extend(kids);
         }
@@ -512,7 +742,11 @@ impl Pen<'_> {
         ] {
             let size = size.map_or(0.0, |v| (v.px * cx.k + v.part * rect.w) * place.m.scale());
             if size > 0.0 {
-                ramps.push(Mask::Ramp { along: [1.0, 0.0], from, to: from + size * inward });
+                ramps.push(Mask::Ramp {
+                    along: [1.0, 0.0],
+                    from,
+                    to: from + size * inward,
+                });
             }
         }
         wrap(all, ramps, out);
@@ -522,7 +756,8 @@ impl Pen<'_> {
     fn round(&self, node: &Node, rect: Rect) -> Round {
         let radii = node.get(Prop::Radius, self.cx.now).unwrap_or(vec![0.0; 8]);
         let corner = |i: usize, side: f32| radii[i * 2] * self.cx.k + radii[i * 2 + 1] * side;
-        let mut radii: [[f32; 2]; 4] = std::array::from_fn(|i| [corner(i, rect.w), corner(i, rect.h)]);
+        let mut radii: [[f32; 2]; 4] =
+            std::array::from_fn(|i| [corner(i, rect.w), corner(i, rect.h)]);
         // 挨着的两个角加起来比边还长时，一起缩小
         for rect in [rect, rect.snap()] {
             let sums = [
@@ -531,10 +766,17 @@ impl Pen<'_> {
                 (rect.h, radii[0][1] + radii[3][1]),
                 (rect.h, radii[1][1] + radii[2][1]),
             ];
-            let fit = sums.iter().filter(|(_, sum)| *sum > 0.0).map(|(side, sum)| side / sum).fold(1.0, f32::min);
+            let fit = sums
+                .iter()
+                .filter(|(_, sum)| *sum > 0.0)
+                .map(|(side, sum)| side / sum)
+                .fold(1.0, f32::min);
             radii.iter_mut().flatten().for_each(|r| *r *= fit);
         }
-        Round { rect: rect.snap(), radii }
+        Round {
+            rect: rect.snap(),
+            radii,
+        }
     }
 
     /// 填什么。渐变铺满 `rect`，再跟着 `m` 变形
@@ -546,12 +788,27 @@ impl Pen<'_> {
             Paint::Gradient { to, stops } => {
                 let last = (stops.len() - 1).max(1) as f32;
                 let stop = |(i, (stop, c)): (usize, (&Stop, &[f32]))| {
-                    let at = if let Stop::At(at, _) = stop { *at } else { i as f32 / last };
+                    let at = if let Stop::At(at, _) = stop {
+                        *at
+                    } else {
+                        i as f32 / last
+                    };
                     (at, c.try_into().expect("颜色有四个分量"))
                 };
-                let stops = stops.iter().zip(colors.chunks(4)).enumerate().map(stop).collect();
-                let from = m.with(Affine([rect.w, 0.0, 0.0, rect.h, rect.x, rect.y])).inverse();
-                Fill::Gradient { out: *to == Way::Out, from, stops }
+                let stops = stops
+                    .iter()
+                    .zip(colors.chunks(4))
+                    .enumerate()
+                    .map(stop)
+                    .collect();
+                let from = m
+                    .with(Affine([rect.w, 0.0, 0.0, rect.h, rect.x, rect.y]))
+                    .inverse();
+                Fill::Gradient {
+                    out: *to == Way::Out,
+                    from,
+                    stops,
+                }
             }
         })
     }
@@ -560,7 +817,9 @@ impl Pen<'_> {
     fn backdrop(&self, node: &Node, rect: Rect, place: &Place, out: &mut Vec<Draw>) {
         let m = &place.m;
         let body = self.round(node, rect);
-        let fill = self.paint(node, rect.snap(), m, place.ink).filter(|_| rect.w > 0.0);
+        let fill = self
+            .paint(node, rect.snap(), m, place.ink)
+            .filter(|_| rect.w > 0.0);
         // 底色不透明时投影往里多垫一个像素，边上不会透出一圈缝
         let solid = matches!(fill, Some(Fill::Flat(color)) if color[3] == 1.0);
         let hole = body.placed(m).grow(if solid { -1.0 } else { 0.0 });
@@ -571,15 +830,31 @@ impl Pen<'_> {
             out.push(if m.upright() {
                 let mut of = of.placed(m);
                 (of.rect.x, of.rect.y) = (of.rect.x + shift[0], of.rect.y + shift[1]);
-                Draw::Shadow { of, sigma, color, hole }
+                Draw::Shadow {
+                    of,
+                    sigma,
+                    color,
+                    hole,
+                }
             } else {
-                let of = vec![Draw::Area { lines: of.outline(m), fill: Fill::Flat([0.0, 0.0, 0.0, 1.0]) }];
-                Draw::Drop { of, shift, sigma, color }
+                let of = vec![Draw::Area {
+                    lines: of.outline(m),
+                    fill: Fill::Flat([0.0, 0.0, 0.0, 1.0]),
+                }];
+                Draw::Drop {
+                    of,
+                    shift,
+                    sigma,
+                    color,
+                }
             });
         }
         out.extend(fill.map(|fill| match m.upright() {
             true => Draw::Box(body.placed(m), fill),
-            false => Draw::Area { lines: body.outline(m), fill },
+            false => Draw::Area {
+                lines: body.outline(m),
+                fill,
+            },
         }));
     }
 
@@ -587,7 +862,11 @@ impl Pen<'_> {
     fn shadow(&self, shadow: &[f32], m: &Affine) -> ([f32; 2], f32, Rgba) {
         let k = self.cx.k;
         let shift = m.arrow([shadow[0] * k, shadow[1] * k]);
-        (shift, shadow[2] * k * m.scale() / 2.0, [shadow[4], shadow[5], shadow[6], shadow[7]])
+        (
+            shift,
+            shadow[2] * k * m.scale() / 2.0,
+            [shadow[4], shadow[5], shadow[6], shadow[7]],
+        )
     }
 
     /// 横着铺满父层的小方块。浏览器把每一块的宽四舍五入、高往下取整，横向位置不取整
@@ -595,11 +874,24 @@ impl Pen<'_> {
         let (cx, area) = (self.cx, rect.snap());
         let side = |prop| node.one(prop, cx.now).unwrap_or(0.0) * cx.k;
         let (w, h) = (side(Prop::Width), side(Prop::Height).floor());
-        let Some(fill) = self.paint(node, area, &place.m, place.ink) else { return };
+        let Some(fill) = self.paint(node, area, &place.m, place.ink) else {
+            return;
+        };
         let mut x = rect.right() - w;
         while x > area.x - w {
-            let one = Rect { x, y: area.bottom() - side(Prop::Bottom) - h, w: w.round(), h };
-            out.push(Draw::Box(Round { rect: place.m.rect(one), radii: [[0.0; 2]; 4] }, fill.clone()));
+            let one = Rect {
+                x,
+                y: area.bottom() - side(Prop::Bottom) - h,
+                w: w.round(),
+                h,
+            };
+            out.push(Draw::Box(
+                Round {
+                    rect: place.m.rect(one),
+                    radii: [[0.0; 2]; 4],
+                },
+                fill.clone(),
+            ));
             x -= step;
         }
     }
@@ -608,52 +900,105 @@ impl Pen<'_> {
     fn shape(&self, node: &Node, rect: Rect, place: &Place, out: &mut Vec<Draw>) {
         let (cx, look) = (self.cx, &node.look);
         let origin = Affine::shift(rect.x, rect.y);
-        let k = node.one(Prop::Box, cx.now).map_or(cx.k, |size| rect.w / size);
-        let m = place.m.with(origin).with(Affine([k, 0.0, 0.0, k, 0.0, 0.0]));
+        let k = node
+            .one(Prop::Box, cx.now)
+            .map_or(cx.k, |size| rect.w / size);
+        let m = place
+            .m
+            .with(origin)
+            .with(Affine([k, 0.0, 0.0, k, 0.0, 0.0]));
         let thick = node.one(Prop::Thick, cx.now).unwrap_or(1.0) * m.scale();
         let round = look.cap == Some(Cap::Round);
         let span = node.trim(cx).unwrap_or([0.0, 1.0]);
         let shown = node.one(Prop::Cap, cx.now).unwrap_or(1.0);
-        let color = look.stroke.as_ref().map(|_| node.rgba(Prop::Stroke, cx.now).unwrap_or(place.ink));
+        let color = look
+            .stroke
+            .as_ref()
+            .map(|_| node.rgba(Prop::Stroke, cx.now).unwrap_or(place.ink));
         let color = color.map(|color| fade(color, shown));
 
         let mut all = Vec::new();
         if let Some(circle) = node.one(Prop::Circle, cx.now) {
             let radius = circle * m.scale();
             let center = place.m.with(origin).point([rect.w / 2.0, rect.h / 2.0]);
-            let area = Rect { x: rect.x + rect.w / 2.0, y: rect.y + rect.h / 2.0, w: 0.0, h: 0.0 }.grow(circle * k);
+            let area = Rect {
+                x: rect.x + rect.w / 2.0,
+                y: rect.y + rect.h / 2.0,
+                w: 0.0,
+                h: 0.0,
+            }
+            .grow(circle * k);
             if let Some(fill) = self.paint(node, area, &place.m, place.ink) {
-                let rect = Rect { x: center[0], y: center[1], w: 0.0, h: 0.0 }.grow(radius);
-                all.push(Draw::Box(Round { rect, radii: [[radius; 2]; 4] }, fill));
+                let rect = Rect {
+                    x: center[0],
+                    y: center[1],
+                    w: 0.0,
+                    h: 0.0,
+                }
+                .grow(radius);
+                all.push(Draw::Box(
+                    Round {
+                        rect,
+                        radii: [[radius; 2]; 4],
+                    },
+                    fill,
+                ));
             }
             if let Some(color) = color {
                 let from = m.degrees() / 360.0;
-                all.push(Draw::Arc { center, radius, thick, span: span.map(|v| v + from), round, color });
+                all.push(Draw::Arc {
+                    center,
+                    radius,
+                    thick,
+                    span: span.map(|v| v + from),
+                    round,
+                    color,
+                });
             }
         } else if let Some(path) = &look.path {
-            let numbers = node.get(Prop::Path, cx.now).unwrap_or_else(|| path_numbers(path));
+            let numbers = node
+                .get(Prop::Path, cx.now)
+                .unwrap_or_else(|| path_numbers(path));
             // 渐变铺满图形自己的外框，不是整层
             let area = bounds(&lines(path, &numbers, &Affine::SAME));
             let lines = lines(path, &numbers, &m);
             if let Some(fill) = self.paint(node, area, &m, place.ink) {
-                all.push(Draw::Area { lines: lines.clone(), fill });
+                all.push(Draw::Area {
+                    lines: lines.clone(),
+                    fill,
+                });
             }
             if let Some(color) = color {
                 let lines = lines.iter().map(|line| line.part(span)).collect();
-                all.push(Draw::Stroke { lines, thick, round, color });
+                all.push(Draw::Stroke {
+                    lines,
+                    thick,
+                    round,
+                    color,
+                });
             }
         }
         // 后一层投影连前一层一起投
         for shadow in node.get(Prop::Shadow, cx.now).unwrap_or_default().chunks(8) {
             let (shift, sigma, color) = self.shadow(shadow, &place.m);
-            all.insert(0, Draw::Drop { of: all.clone(), shift, sigma, color });
+            all.insert(
+                0,
+                Draw::Drop {
+                    of: all.clone(),
+                    shift,
+                    sigma,
+                    color,
+                },
+            );
         }
         out.extend(all);
     }
 
     fn text(&self, node: &Node, rect: Rect, place: &Place, out: &mut Vec<Draw>) {
         let (cx, own) = (self.cx, &node.layer.own);
-        let (Some(text), Some(face)) = (&own.text, node.face(cx)) else { return };
+        let (Some(text), Some(face)) = (&own.text, node.face(cx)) else {
+            return;
+        };
         let (ascent, descent) = cx.fonts.rise(&face);
         // 和浏览器一致：整行的上边先取整，行距多出来的一半往下取整
         let base = rect.y.round() + ((rect.h - ascent - descent) / 2.0).floor() + ascent;
@@ -662,8 +1007,18 @@ impl Pen<'_> {
             let lift = text.lift.get(&ch).unwrap_or(&0.0) * face.size;
             let [x, y] = place.m.point([x, base - lift]);
             let clip = clip.map(|x| place.m.point([x, 0.0])[0]);
-            let face = Face { size: face.size * scale, ..face };
-            out.push(Draw::Glyph { face, ch, at: [x, y - place.slide], slide: place.slide, clip, color: place.ink });
+            let face = Face {
+                size: face.size * scale,
+                ..face
+            };
+            out.push(Draw::Glyph {
+                face,
+                ch,
+                at: [x, y - place.slide],
+                slide: place.slide,
+                clip,
+                color: place.ink,
+            });
         };
         let mut x = rect.x;
         let Some(change) = own.change.as_ref().filter(|change| change.each.is_some()) else {
@@ -681,11 +1036,29 @@ impl Pen<'_> {
             let rolling = slot.was.filter(|_| cx.now < slot.since + length(change));
             if let Some(was) = rolling {
                 let mut kids = Vec::new();
-                self.play(change, slot.since, cell, nudge, place, &mut kids, &|side, place, out| {
-                    glyph(if side == Side::Old { was } else { slot.ch }, x, clip, place, out);
-                });
+                self.play(
+                    change,
+                    slot.since,
+                    cell,
+                    nudge,
+                    place,
+                    &mut kids,
+                    &|side, place, out| {
+                        glyph(
+                            if side == Side::Old { was } else { slot.ch },
+                            x,
+                            clip,
+                            place,
+                            out,
+                        );
+                    },
+                );
                 let (top, size) = (place.m.point([0.0, rect.y])[1], rect.h * scale);
-                let ramp = |from, to| Mask::Ramp { along: [0.0, 1.0], from, to };
+                let ramp = |from, to| Mask::Ramp {
+                    along: [0.0, 1.0],
+                    from,
+                    to,
+                };
                 let fade = change.fade * size;
                 let ends = vec![ramp(top, top + fade), ramp(top + size, top + size - fade)];
                 wrap(kids, if fade > 0.0 { ends } else { Vec::new() }, out);
@@ -693,7 +1066,13 @@ impl Pen<'_> {
                 let mut kids = Vec::new();
                 glyph(slot.ch, x, clip, place, &mut kids);
                 // 每一格单独一张图，别的格子换字时它不用重画
-                Group { opacity, kids, apart: place.live, ..Group::default() }.put(out);
+                Group {
+                    opacity,
+                    kids,
+                    apart: place.live,
+                    ..Group::default()
+                }
+                .put(out);
             }
             x += w;
         }
@@ -702,7 +1081,13 @@ impl Pen<'_> {
 
 /// 换一次字要多久
 pub fn length(change: &Change) -> f64 {
-    f64::from(change.parts.iter().map(|part| part.time[1]).fold(0.0, f32::max))
+    f64::from(
+        change
+            .parts
+            .iter()
+            .map(|part| part.time[1])
+            .fold(0.0, f32::max),
+    )
 }
 
 /// 路径变成一段段直线，已经换算到窗口里
@@ -712,7 +1097,10 @@ fn lines(path: &str, numbers: &[f32], m: &Affine) -> Vec<Line> {
     let mut next = || numbers.next().expect("路径里少了数");
     for op in path.chars().filter(char::is_ascii_uppercase) {
         if op == 'M' {
-            out.push(Line { points: vec![next()], closed: false });
+            out.push(Line {
+                points: vec![next()],
+                closed: false,
+            });
             continue;
         }
         let line = out.last_mut().expect("路径从 M 开始");
@@ -721,7 +1109,9 @@ fn lines(path: &str, numbers: &[f32], m: &Affine) -> Vec<Line> {
             'C' => {
                 let a = line.points[line.points.len() - 1];
                 let [b, c, d] = [next(), next(), next()];
-                let size = (b[0] - a[0]).hypot(b[1] - a[1]) + (c[0] - b[0]).hypot(c[1] - b[1]) + (d[0] - c[0]).hypot(d[1] - c[1]);
+                let size = (b[0] - a[0]).hypot(b[1] - a[1])
+                    + (c[0] - b[0]).hypot(c[1] - b[1])
+                    + (d[0] - c[0]).hypot(d[1] - c[1]);
                 let count = (size.sqrt() * 2.0).ceil().max(2.0) as usize;
                 line.points.extend((1..=count).map(|i| {
                     let t = i as f32 / count as f32;
@@ -754,7 +1144,8 @@ impl Line {
         let mut at = 0.0;
         for pair in points.windows(2) {
             let size = step(pair);
-            let point = |d: f32| [0, 1].map(|i| pair[0][i] + (pair[1][i] - pair[0][i]) * (d - at) / size);
+            let point =
+                |d: f32| [0, 1].map(|i| pair[0][i] + (pair[1][i] - pair[0][i]) * (d - at) / size);
             if size > 0.0 && at + size >= from && at <= to {
                 if out.is_empty() {
                     out.push(point(from.max(at)));
@@ -763,6 +1154,9 @@ impl Line {
             }
             at += size;
         }
-        Self { points: out, closed: false }
+        Self {
+            points: out,
+            closed: false,
+        }
     }
 }

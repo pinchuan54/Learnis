@@ -104,8 +104,14 @@ impl TryFrom<Json> for Num {
     fn try_from(json: Json) -> Result<Self, String> {
         let percent = |s: &str| s.strip_suffix('%')?.parse::<f32>().ok();
         match &json {
-            Json::Number(n) => n.as_f64().map(|v| Self { px: v as f32, part: 0.0 }),
-            Json::String(s) => percent(s).map(|v| Self { px: 0.0, part: v / 100.0 }),
+            Json::Number(n) => n.as_f64().map(|v| Self {
+                px: v as f32,
+                part: 0.0,
+            }),
+            Json::String(s) => percent(s).map(|v| Self {
+                px: 0.0,
+                part: v / 100.0,
+            }),
             _ => None,
         }
         .ok_or_else(|| format!("不是数，也不是百分比：{json}"))
@@ -177,7 +183,9 @@ impl TryFrom<Json> for Radius {
     type Error = String;
     fn try_from(json: Json) -> Result<Self, String> {
         match json {
-            Json::Array(_) => serde_json::from_value(json).map(Self).map_err(|e| e.to_string()),
+            Json::Array(_) => serde_json::from_value(json)
+                .map(Self)
+                .map_err(|e| e.to_string()),
             _ => Num::try_from(json).map(|all| Self([all; 4])),
         }
     }
@@ -412,7 +420,11 @@ impl Skin {
         into.when.extend_from_slice(&own.when);
         into.ease.extend(own.ease.clone());
         if !own.children.is_empty() {
-            into.children = own.children.iter().map(|child| self.expand(child)).collect();
+            into.children = own
+                .children
+                .iter()
+                .map(|child| self.expand(child))
+                .collect();
         }
         out
     }

@@ -92,16 +92,34 @@ fn borrow<R: Runtime>(items: &Built<R>) -> Vec<&dyn IsMenuItem<R>> {
 fn build<R: Runtime>(app: &AppHandle<R>, items: &[MenuItem]) -> tauri::Result<Built<R>> {
     let accelerator = None::<&str>;
     let one = |item: &MenuItem| -> tauri::Result<Box<dyn IsMenuItem<R>>> {
-        let MenuItem { id, text, checked, items } = item;
+        let MenuItem {
+            id,
+            text,
+            checked,
+            items,
+        } = item;
         Ok(if text.is_empty() {
             Box::new(PredefinedMenuItem::separator(app)?)
         } else if !items.is_empty() {
             let items = build(app, items)?;
             Box::new(Submenu::with_items(app, text, true, &borrow(&items))?)
         } else if let Some(checked) = *checked {
-            Box::new(CheckMenuItem::with_id(app, id, text, true, checked, accelerator)?)
+            Box::new(CheckMenuItem::with_id(
+                app,
+                id,
+                text,
+                true,
+                checked,
+                accelerator,
+            )?)
         } else {
-            Box::new(tauri::menu::MenuItem::with_id(app, id, text, true, accelerator)?)
+            Box::new(tauri::menu::MenuItem::with_id(
+                app,
+                id,
+                text,
+                true,
+                accelerator,
+            )?)
         })
     };
     items.iter().map(one).collect()

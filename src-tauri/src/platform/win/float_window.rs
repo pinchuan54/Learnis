@@ -29,11 +29,13 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, Interface, PCWSTR, Result, w};
+use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::Vector3;
 
 use super::compose::Stage;
+use super::cursor::Fist;
 use super::font::WinFonts;
 use super::topmost;
 use crate::platform::{Cursor, Fallible, FloatEvent, Glance};
@@ -43,10 +45,12 @@ use crate::skin::paint::Painter;
 
 /// 隔这么久（秒）看一眼有没有被别的窗口盖住
 const TOPMOST: f64 = 0.1;
+/// 手指碰出来的鼠标消息，附加信息带着这个记号（微软定的）；后一个是要看哪几位
+const TOUCH: (isize, isize) = (0xFF51_5780, 0xFFFF_FF80);
 
 thread_local! {
     static EVENTS: RefCell<Vec<FloatEvent>> = const { RefCell::new(Vec::new()) };
-    static CURSOR: Cell<PCWSTR> = const { Cell::new(IDC_ARROW) };
+    static CURSOR: Cell<Option<HCURSOR>> = const { Cell::new(None) };
 }
 
 /// 从别的线程把悬浮窗的线程叫醒
@@ -62,6 +66,7 @@ impl Waker {
 pub struct FloatWindow {
     glass: HWND,
     touch: HWND,
+    button: HWND,
     fonts: Rc<WinFonts>,
     painter: Painter,
     screen: Option<Screen>,
@@ -70,6 +75,9 @@ pub struct FloatWindow {
     checked: f64,
     /// 鼠标能碰到的形状，变了才重新裁
     outline: Vec<i32>,
+    /// 给读屏软件看的：窗口叫什么、按钮叫什么、在哪
+    names: (String, String, [i32; 4]),
+    fist: Option<Fist>,
 }
 
 /// 挂在 `glass` 上的画面
@@ -93,13 +101,25 @@ impl FloatWindow {
             })?
         };
         let fonts = Rc::new(WinFonts::new()?);
-        let glass = window(glass_proc, w!("learnis-float"), WS_EX_LAYERED | WS_EX_TRANSPARENT, None)?;
-        let touch = window(touch_proc, w!("learnis-float-touch"), WINDOW_EX_STYLE(0), Some(glass))?;
+        let glass = window(
+            glass_proc,
+            w!("learnis-float"),
+            WS_EX_LAYERED | WS_EX_TRANSPARENT,
+            None,
+        )?;
+        let touch = window(
+            touch_proc,
+            w!("learnis-float-touch"),
+            WINDOW_EX_STYLE(0),
+            Some(glass),
+        )?;
+        let button = button(touch)?;
         EVENTS.take();
-        CURSOR.set(IDC_ARROW);
+        CURSOR.take();
         let mut me = Self {
             glass,
             touch,
+            button,
             painter: Painter::new(fonts.clone()),
             fonts,
             screen: None,
@@ -107,6 +127,8 @@ impl FloatWindow {
             start: Instant::now(),
             checked: 0.0,
             outline: Vec::new(),
+            names: Default::default(),
+            fist: None,
         };
         me.renew()?;
         Ok(me)
@@ -210,9 +232,16 @@ impl FloatWindow {
         let (r, [rx, ry]) = (body.rect, body.radii[0]);
         let whole = |v: f32| v.round() as i32;
         // 右边、下边那一条不算在内
-        let mut outline: Vec<i32> = [r.x, r.y, r.right() + 1.0, r.bottom() + 1.0, rx * 2.0, ry * 2.0]
-            .map(whole)
-            .into();
+        let mut outline: Vec<i32> = [
+            r.x,
+            r.y,
+            r.right() + 1.0,
+            r.bottom() + 1.0,
+            rx * 2.0,
+            ry * 2.0,
+        ]
+        .map(whole)
+        .into();
         outline.extend(corner.iter().flatten().map(|v| whole(*v)));
         if outline == self.outline {
             return;
@@ -249,20 +278,53 @@ impl FloatWindow {
         let [x, y] = glance.center;
         let whole = &screen.whole;
         whole.SetCenterPoint(Vector3 { X: x, Y: y, Z: 0.0 })?;
-        whole.SetScale(Vector3 { X: glance.scale, Y: glance.scale, Z: 1.0 })?;
+        whole.SetScale(Vector3 {
+            X: glance.scale,
+            Y: glance.scale,
+            Z: 1.0,
+        })?;
         Ok(whole.SetOpacity(glance.opacity.clamp(0.0, 1.0))?)
     }
 
+    /// 给读屏软件看的：表上显示什么，按钮叫什么、在哪
+    pub fn describe(&mut self, time: &str, name: &str, at: Rect) {
+        let at = [at.x, at.y, at.w, at.h].map(|v| v.round() as i32);
+        if (time, name, at) == (&self.names.0, &self.names.1, self.names.2) {
+            return;
+        }
+        self.names = (time.into(), name.into(), at);
+        let [x, y, w, h] = at;
+        // SAFETY：都是自己的窗口
+        unsafe {
+            let _ = SetWindowTextW(self.touch, &HSTRING::from(format!("Learnis 悬浮窗 {time}")));
+            let _ = SetWindowTextW(self.button, &HSTRING::from(name));
+            let _ = SetWindowPos(self.button, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+
     /// 鼠标停在上面时的样子
-    pub fn cursor(&self, cursor: Cursor) {
+    pub fn cursor(&mut self, cursor: Cursor) {
+        let system = |name| unsafe { LoadCursorW(None, name) }.ok();
         let shape = match cursor {
-            Cursor::Arrow => IDC_ARROW,
-            Cursor::Grabbing => IDC_SIZEALL,
-            Cursor::Falling => IDC_SIZENWSE,
-            Cursor::Rising => IDC_SIZENESW,
+            Cursor::Arrow => system(IDC_ARROW),
+            Cursor::Falling => system(IDC_SIZENWSE),
+            Cursor::Rising => system(IDC_SIZENESW),
+            Cursor::Grabbing => {
+                let dpr = self.dpr() as f32;
+                let fist = match self.fist.take() {
+                    None => Fist::new(&self.painter, dpr).ok(),
+                    fist => fist,
+                };
+                self.fist = fist;
+                self.fist.as_ref().map(|fist| fist.0)
+            }
         };
         if CURSOR.replace(shape) != shape {
             set_cursor();
+        }
+        // 不用了就扔掉：下次拖动可能在缩放不同的屏幕上
+        if cursor != Cursor::Grabbing {
+            self.fist = None;
         }
     }
 }
@@ -348,6 +410,44 @@ fn window(proc: Proc, class: PCWSTR, style: WINDOW_EX_STYLE, owner: Option<HWND>
     }
 }
 
+/// 给读屏软件用的按钮：系统自带的控件，读屏认得、能点。看不见，鼠标也点不到它
+fn button(parent: HWND) -> Result<HWND> {
+    // SAFETY：常规的建控件，跟着父窗口一起销毁
+    unsafe {
+        let button = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("BUTTON"),
+            None,
+            WS_CHILD | WS_VISIBLE,
+            0,
+            0,
+            0,
+            0,
+            Some(parent),
+            None,
+            None,
+            None,
+        )?;
+        let _ = SetWindowSubclass(button, Some(button_proc), 0, 0);
+        Ok(button)
+    }
+}
+
+unsafe extern "system" fn button_proc(
+    hwnd: HWND,
+    msg: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    if msg == WM_NCHITTEST {
+        return LRESULT(HTTRANSPARENT as isize);
+    }
+    // SAFETY：参数原样转交
+    unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
+}
+
 /// 放画面的窗口什么都不管
 unsafe extern "system" fn glass_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     // SAFETY：参数原样转交
@@ -387,12 +487,19 @@ unsafe extern "system" fn touch_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
         }
         WM_LBUTTONUP => {
             push(FloatEvent::Up(at()));
+            // 手指抬起后没有「离开」，自己补一个，不然一直展开着
+            // SAFETY：只读取这条消息的附加信息
+            if unsafe { GetMessageExtraInfo() }.0 & TOUCH.1 == TOUCH.0 {
+                push(FloatEvent::Leave);
+            }
             // SAFETY：放掉自己捕获的鼠标，会再收到一个 WM_CAPTURECHANGED
             let _ = unsafe { ReleaseCapture() };
             return LRESULT(0);
         }
         WM_CAPTURECHANGED => FloatEvent::Lost,
         WM_RBUTTONUP => FloatEvent::Menu,
+        // 通知码在高 16 位，BN_CLICKED 是 0
+        WM_COMMAND if wp.0 >> 16 == 0 => FloatEvent::Click,
         WM_MOUSEWHEEL if wp.0 as u32 & MK_CONTROL.0 != 0 => {
             FloatEvent::Zoom(if (wp.0 >> 16) as i16 > 0 { 1 } else { -1 })
         }
@@ -412,8 +519,8 @@ fn push(event: FloatEvent) {
 }
 
 fn set_cursor() {
-    // SAFETY：系统自带的光标，不用释放
-    unsafe { SetCursor(LoadCursorW(None, CURSOR.get()).ok()) };
+    // SAFETY：光标是系统自带的，或者窗口还留着的
+    unsafe { SetCursor(CURSOR.get()) };
 }
 
 /// 鼠标在屏幕的哪里

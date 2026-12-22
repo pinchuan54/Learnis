@@ -13,12 +13,17 @@ fn embed_skins() -> io::Result<()> {
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut files = fs::read_dir(&dir)?
         .map(|entry| Ok(entry?.path()))
-        .filter(|path| !matches!(path, Ok(path) if path.extension().is_none_or(|kind| kind != "json")))
+        .filter(
+            |path| !matches!(path, Ok(path) if path.extension().is_none_or(|kind| kind != "json")),
+        )
         .collect::<io::Result<Vec<PathBuf>>>()?;
     files.sort();
     let row = |path: &PathBuf| {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        format!("({name:?}, include_str!({:?})),", path.display().to_string())
+        format!(
+            "({name:?}, include_str!({:?})),",
+            path.display().to_string()
+        )
     };
     let table: String = files.iter().map(row).collect();
     let out = env::var("OUT_DIR").expect("cargo 会给");
