@@ -7,6 +7,7 @@ import { ChevronRightIcon, PauseIcon, PlayIcon } from '../../components/icons';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { zonedTimeToMs } from '../../lib/dates';
 import { formatMinutes, formatSeconds } from '../../lib/format';
+import { useKept } from '../../lib/kept';
 import { planColorVar } from '../../lib/planColors';
 import { AdjustBadge } from './AdjustBadge';
 import { AnalogStopwatch } from './AnalogStopwatch';
@@ -39,9 +40,9 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
   const { data: clock } = useClock();
 
   const navigate = useNavigate();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [display, setDisplay] = useState<TimerDisplay | null>(null);
-  const [style, setStyle] = useState<TimerStyle | null>(null);
+  const [selectedId, setSelectedId] = useKept<number | null>('timer.plan', null);
+  const [display, setDisplay] = useKept<TimerDisplay | null>('timer.display', null);
+  const [style, setStyle] = useKept<TimerStyle | null>('timer.style', null);
   const [busy, setBusy] = useState(false);
   const summaryRef = useRef<HTMLParagraphElement>(null);
 

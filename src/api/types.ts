@@ -296,6 +296,13 @@ export interface Reading {
   colors: Record<'plan' | 'accent' | 'under', string>;
 }
 
+/** 主窗口停在哪：关到托盘时交给后端，再打开时还回来 */
+export interface LeftPage {
+  /** 哪一页，如 `#/today` */
+  hash: string;
+  kept: Record<string, unknown>;
+}
+
 export type FloatEdge = 'start' | 'end';
 
 /** 悬浮窗上能按的部件 */

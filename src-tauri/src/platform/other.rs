@@ -30,6 +30,30 @@ pub fn notify_with_actions<R: Runtime>(
     false
 }
 
+/// 主窗口关掉前在哪、多大，是不是最大化
+#[derive(Debug, Clone, Copy)]
+pub struct Place {
+    at: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    maximized: bool,
+}
+
+pub fn place_of<R: Runtime>(window: &WebviewWindow<R>) -> Option<Place> {
+    Some(Place {
+        at: window.outer_position().ok()?,
+        size: window.inner_size().ok()?,
+        maximized: window.is_maximized().ok()?,
+    })
+}
+
+pub fn put_back<R: Runtime>(window: &WebviewWindow<R>, place: Place) {
+    let _ = window.set_size(place.size);
+    let _ = window.set_position(place.at);
+    if place.maximized {
+        let _ = window.maximize();
+    }
+}
+
 pub fn place_window<R: Runtime>(
     window: &WebviewWindow<R>,
     (x, y): (i32, i32),

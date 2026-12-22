@@ -2,6 +2,7 @@
 
 pub mod away;
 pub mod hotkey;
+pub mod main_window;
 pub mod material;
 pub mod reminder;
 pub mod startup;
@@ -9,9 +10,7 @@ pub mod tray;
 pub mod updater;
 mod watcher;
 
-use std::sync::atomic::{AtomicU8, Ordering};
-
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::db::Db;
@@ -24,16 +23,9 @@ use crate::platform::{self, Reply};
 pub const TIMER_CHANGED_EVENT: &str = "timer-changed";
 /// 改了数据的一方通知其他地方刷新：主窗口页面改完后发（带自己的标签，自己不用再刷新），悬浮窗改设置后也发
 pub const DATA_CHANGED_EVENT: &str = "data-changed";
-/// 主窗口显示 / 隐藏（含最小化）状态变化时通知主窗口前端暂停或恢复渲染
-const WINDOW_VISIBILITY_EVENT: &str = "window-visibility";
-
-/// 记录上一次通知主窗口的可见性（0 未知 / 1 隐藏 / 2 可见），避免拖动缩放期间重复发事件
-static MAIN_VISIBILITY: AtomicU8 = AtomicU8::new(0);
 
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     float::setup(app);
-    // 主窗口在配置里默认隐藏：先开材质（窗口是透明的），再决定是否显示，避免静默启动时窗口闪一下
-    material::sync(app);
     startup::show_main_window_on_launch(app);
     startup::refresh_autostart(app);
     tray::create(app)?;
@@ -43,50 +35,6 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     }
     watcher::spawn(app.clone());
     Ok(())
-}
-
-/// 显示并聚焦主窗口（悬浮窗开着就照旧开着）；主窗口不在了就按配置重新建一个（#64）
-pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
-    let window = app.get_webview_window("main").or_else(|| {
-        let config = app
-            .config()
-            .app
-            .windows
-            .iter()
-            .find(|w| w.label == "main")?;
-        let window = WebviewWindowBuilder::from_config(app, config)
-            .and_then(|builder| builder.build())
-            .ok()?;
-        material::sync(app);
-        Some(window)
-    });
-    if let Some(window) = window {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-        notify_main_visibility(app, true);
-    }
-}
-
-/// 隐藏主窗口到托盘并通知前端暂停后台渲染
-pub fn hide_main_window<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
-        notify_main_visibility(app, false);
-    }
-}
-
-/// 仅在主窗口可见性实际切换时向前端广播事件
-pub fn notify_main_visibility<R: Runtime>(app: &AppHandle<R>, visible: bool) {
-    let next = if visible { 2 } else { 1 };
-    if MAIN_VISIBILITY.swap(next, Ordering::Relaxed) != next {
-        let _ = app.emit_to("main", WINDOW_VISIBILITY_EVENT, visible);
-    }
-}
-
-/// 主窗口销毁后重置可见性记录，重建时能重新通知前端
-pub fn reset_main_visibility() {
-    MAIN_VISIBILITY.store(0, Ordering::Relaxed);
 }
 
 /// 主窗口当前是否在前台（在前台时不必再弹系统通知）
@@ -123,7 +71,7 @@ fn alert<R: Runtime>(
     let handle = app.clone();
     let sent = platform::notify_with_actions(app, title, body, actions, move |reply| match reply {
         Reply::Action(action) => respond(&handle, Some(action)),
-        Reply::Open => show_main_window(&handle),
+        Reply::Open => main_window::show(&handle),
         Reply::Dismissed => respond(&handle, None),
     });
     if !sent {
@@ -179,7 +127,7 @@ pub fn switch_timer<R: Runtime>(app: &AppHandle<R>, quiet: bool) {
             notify(app, "开始计时", &format!("正在学习：{name}"))
         }
         Ok(Toggled::Stopped) if !quiet => notify(app, "已暂停计时", "随时按快捷键继续"),
-        Ok(Toggled::NoPlan) => show_main_window(app),
+        Ok(Toggled::NoPlan) => main_window::show(app),
         Err(err) => notify(app, "无法切换计时", &err.to_string()),
         _ => {}
     }

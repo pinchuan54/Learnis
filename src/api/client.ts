@@ -9,6 +9,7 @@ import type {
   DayDetail,
   FloatPart,
   FloatShape,
+  LeftPage,
   MonthOverview,
   PendingShortfall,
   Plan,
@@ -58,11 +59,18 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError('internal', typeof error === 'string' ? error : '发生未知错误');
 }
 
+let waiting = 0;
+/** 有请求还没回来（保存、下载更新、拖动后的一串请求） */
+export const isWaiting = () => waiting > 0;
+
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  waiting += 1;
   try {
     return await invoke<T>(command, args);
   } catch (error) {
     throw toApiError(error);
+  } finally {
+    waiting -= 1;
   }
 }
 
@@ -150,6 +158,10 @@ export const api = {
   setFloatPassthrough: (on: boolean) => call<void>('set_float_passthrough', { on }),
   /** 回到主窗口（悬浮窗照旧开着） */
   openMainWindow: () => call<void>('open_main_window'),
+  /** 主窗口页面第一次画好了，可以显示出来 */
+  mainWindowReady: () => call<void>('main_window_ready'),
+  /** 主窗口收起后回答能不能销毁：忙着给 null，不忙就交出停在哪 */
+  leaveMainWindow: (page: LeftPage | null) => call<void>('leave_main_window', { page }),
   /** 按设置给主窗口开系统材质，返回是否开成了 */
   syncWindowMaterial: () => call<boolean>('sync_window_material'),
 

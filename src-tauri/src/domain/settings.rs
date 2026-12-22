@@ -113,7 +113,7 @@ pub struct Settings {
     pub timer_display: TimerDisplay,
     /// 开始 / 暂停计时的全局快捷键
     pub toggle_hotkey: String,
-    /// 关闭窗口时缩到托盘（否则直接退出）
+    /// 关闭窗口时缩到托盘：计时中按 `float_auto` 换成悬浮窗。关着时也不退出，只是不出现悬浮窗
     pub close_to_tray: bool,
     /// 静默启动：开机自启时不显示窗口，只在托盘运行
     pub silent_start: bool,

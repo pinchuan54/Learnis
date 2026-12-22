@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { useCreateTodo, useDeleteTodo, useUpdateTodo } from '../../api/hooks';
 import type { PlanSummary, Todo } from '../../api/types';
 import { CheckIcon, TrashIcon } from '../../components/icons';
 import { Button } from '../../components/ui/Button';
 import forms from '../../components/ui/forms.module.css';
 import { useToast } from '../../components/ui/toast/ToastContext';
+import { useKept } from '../../lib/kept';
 import { planColorVar } from '../../lib/planColors';
 import blocks from '../../styles/blocks.module.css';
 import styles from './TodoSection.module.css';
@@ -19,8 +19,8 @@ export function TodoSection({
   todos: Todo[];
   plans: PlanSummary[];
 }) {
-  const [title, setTitle] = useState('');
-  const [planId, setPlanId] = useState<number | null>(null);
+  const [title, setTitle] = useKept('todo.title', '');
+  const [planId, setPlanId] = useKept<number | null>('todo.plan', null);
   const createTodo = useCreateTodo();
   const updateTodo = useUpdateTodo();
   const deleteTodo = useDeleteTodo();

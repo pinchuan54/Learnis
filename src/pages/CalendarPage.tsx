@@ -22,6 +22,7 @@ import {
   formatPercent,
   formatSeconds,
 } from '../lib/format';
+import { useKept } from '../lib/kept';
 import { planColorVar } from '../lib/planColors';
 import blocks from '../styles/blocks.module.css';
 import page from '../styles/page.module.css';
@@ -34,7 +35,7 @@ export function CalendarPage() {
   const { data: plans } = usePlans();
   const { data: allPlans } = usePlans(true);
   const { data: settings } = useSettings();
-  const [view, setView] = useState<{ year: number; month: number } | null>(null);
+  const [view, setView] = useKept<{ year: number; month: number } | null>('calendar.month', null);
   const [creating, setCreating] = useState(false);
 
   const today = clock ? parseDateKey(clock.today) : null;

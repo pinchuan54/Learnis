@@ -386,7 +386,24 @@ pub async fn set_float_passthrough<R: Runtime>(app: AppHandle<R>, on: bool) {
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn open_main_window<R: Runtime>(app: AppHandle<R>) {
-    desktop::show_main_window(&app);
+    desktop::main_window::show(&app);
+}
+
+/// 主窗口页面第一次画好了，可以显示出来
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn main_window_ready<R: Runtime>(app: AppHandle<R>) {
+    desktop::main_window::painted(&app);
+}
+
+/// 主窗口收起后页面的回答：忙着就是 `null`，不忙就交出停在哪，可以销毁了
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn leave_main_window<R: Runtime>(
+    app: AppHandle<R>,
+    page: Option<desktop::main_window::Page>,
+) {
+    desktop::main_window::answered(&app, page);
 }
 
 /// 按设置给主窗口开系统材质，返回是否开成了；没开成页面用实色底

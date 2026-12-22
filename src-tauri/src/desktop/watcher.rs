@@ -17,7 +17,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::reminder::{self, CountdownReminder};
-use super::{away, notify, tray};
+use super::{away, main_window, notify, tray};
 use crate::db::Db;
 use crate::domain::model::TimerStatus;
 use crate::domain::settings::Settings;
@@ -47,6 +47,7 @@ pub fn spawn<R: Runtime>(app: AppHandle<R>) {
             keep_alive(&app);
             away::check(&app);
             turn_day(&app, &mut today);
+            main_window::tick(&app);
             refresh_now(&app);
             thread::sleep(Duration::from_secs(1));
         }
