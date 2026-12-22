@@ -35,16 +35,22 @@ export function timeline(studied: number, target: number, countDown: boolean) {
   return { p: target > 0 ? studied / target : 0, drain: countDown, level: 0, under: 0 };
 }
 
+/**
+ * 位置取整到 0.25%（不到一个像素）。样式一变就要跑 0.8 秒的过渡动画，
+ * 每秒的进度小到看不出来，不取整的话等于一直在重画
+ */
+const snap = (percent: number) => Math.round(percent * 4) / 4;
+
 /** 液体 / 细线的位移：整条宽度为 100%，正计时从左边伸出来，倒计时从「现在」往右铺 */
 export function liquidShift(p: number, drain: boolean): string {
-  return `translateX(${(drain ? p : p - 1) * 100}%)`;
+  return `translateX(${snap((drain ? p : p - 1) * 100)}%)`;
 }
 
 /** 进度环（路径长 100）：正计时从 12 点画到「现在」，倒计时从「现在」画到 12 点 */
 export function arcStyle(p: number, drain: boolean) {
   const length = drain ? 1 - p : p;
   return {
-    strokeDashoffset: drain ? -p * 100 : 100 - p * 100,
+    strokeDashoffset: snap(drain ? -p * 100 : 100 - p * 100),
     opacity: length === 0 ? 0 : undefined,
   };
 }

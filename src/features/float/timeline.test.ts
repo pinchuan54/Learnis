@@ -48,6 +48,12 @@ describe('液体和进度环', () => {
     expect(liquidShift(0.25, true)).toBe('translateX(25%)');
   });
 
+  it('走一秒的位移看不出来，位置不变，不会每秒跑一次过渡动画', () => {
+    const at = (studied: number) => timeline(studied, 3 * 3600, false).p;
+    expect(liquidShift(at(5001), false)).toBe(liquidShift(at(5000), false));
+    expect(arcStyle(at(5001), false)).toEqual(arcStyle(at(5000), false));
+  });
+
   it('进度环正计时画 12 点到现在，倒计时画现在到 12 点，长度为 0 时隐藏', () => {
     expect(arcStyle(0.25, false)).toEqual({ strokeDashoffset: 75, opacity: undefined });
     expect(arcStyle(0.25, true)).toEqual({ strokeDashoffset: -25, opacity: undefined });
