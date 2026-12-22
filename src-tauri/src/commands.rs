@@ -328,8 +328,8 @@ pub fn fit_float<R: Runtime>(app: AppHandle<R>, shape: float::Shape) {
 /// 在悬浮窗上按下左键、按着移动、松手。不用异步命令：异步的先后不保证
 #[cfg(desktop)]
 #[tauri::command]
-pub fn press_float<R: Runtime>(app: AppHandle<R>, part: float::Part) {
-    float::press(&app, part);
+pub fn press_float<R: Runtime>(app: AppHandle<R>, part: float::Part, at: float::Point) {
+    float::press(&app, part, at);
 }
 
 #[cfg(desktop)]

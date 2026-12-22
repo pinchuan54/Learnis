@@ -25,7 +25,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 窗口四周留出的边距：放投影、悬停放大和按钮展开的空间。和 geometry.ts 的 PAD 保持一致 */
+/* 窗口四周留出的边距：放投影、悬停放大和按钮展开的空间。和 placement.rs 的 PAD 保持一致 */
 .float {
   position: fixed;
   inset: 0;
