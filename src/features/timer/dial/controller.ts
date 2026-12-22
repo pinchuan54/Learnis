@@ -1,8 +1,8 @@
 import type { TimerDisplay } from '../../../api/types';
+import { readout } from '../../../lib/readout';
 import { type Bounds, type EngineMode, FeelEngine } from '../feel/engine';
 import { DAMPED_WHEEL, type DialUnit, type FeelPreset, tickOmega } from '../feel/preset';
 import { roundToward, springStep } from '../feel/spring';
-import { displaySign } from '../readout';
 
 /** 正在操作的是哪个表、哪个部件（用来高亮、决定徽标出现在哪） */
 export type DialOwner = 'digital' | 'analog';
@@ -84,7 +84,7 @@ export class DialController {
   private baseAt = 0;
   private running = false;
   private wasRunning = false;
-  private sign: 1 | -1 = 1;
+  private sign = 1;
   private pending = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private shown = { value: 0, vel: 0, ready: false };
@@ -167,9 +167,10 @@ export class DialController {
     return { lo: -total, hi: Math.max(0, elapsed - total) };
   }
 
-  private effectiveDisplay(): TimerDisplay {
-    const s = this.server;
-    return s && s.display === 'countDown' && s.targetSeconds > 0 ? 'countDown' : 'countUp';
+  /** 表上现在的读数（含正在拨动的部分） */
+  private readout(t: number) {
+    const { display = 'countUp', targetSeconds = 0 } = this.server ?? {};
+    return readout(display, targetSeconds, this.displayedLearned(t));
   }
 
   /** 按顺序执行请求：计时操作必须一个接一个，避免「暂停」和「接着计时」顺序颠倒 */
@@ -216,10 +217,7 @@ export class DialController {
     this.owner = owner;
     this.part = part;
     this.session.owner = owner;
-    const s = this.server;
-    this.sign = s
-      ? displaySign(this.effectiveDisplay(), s.targetSeconds, this.displayedLearned(t))
-      : 1;
+    this.sign = this.readout(t).dir;
     this.engine.grab(unit, t);
     this.wake();
   }
@@ -254,8 +252,7 @@ export class DialController {
   nudge(owner: DialOwner, part: string, unit: DialUnit, steps: number, t: number): void {
     const s = this.server;
     if (!s || s.planId == null || this.engine.mode === 'drag') return;
-    const sign = displaySign(this.effectiveDisplay(), s.targetSeconds, this.displayedLearned(t));
-    const landing = this.engine.nudge(unit, steps * sign, t, this.bounds(t));
+    const landing = this.engine.nudge(unit, steps * this.readout(t).dir, t, this.bounds(t));
     this.owner = owner;
     this.part = part;
     this.session.owner = owner;
@@ -444,7 +441,7 @@ export class DialController {
     const frame: DialFrame = {
       t,
       planId: this.server.planId,
-      display: this.effectiveDisplay(),
+      display: this.readout(t).display,
       targetSeconds: this.server.targetSeconds,
       learnedShown: this.shown.value,
       learnedLive: this.learnedAt(t),

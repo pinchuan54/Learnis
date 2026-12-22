@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { UndoIcon } from '../../components/icons';
 import { formatSeconds } from '../../lib/format';
-import { mod, springStep } from './feel/spring';
+import { mod } from '../../lib/math';
+import { springStep } from './feel/spring';
 import type { DialController, DialOwner } from './dial/controller';
 import { BADGE_SLOTS, type BadgeSlot, badgeDigits } from './dial/reels';
 import styles from './AdjustBadge.module.css';

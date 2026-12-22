@@ -1,4 +1,4 @@
-/* 页面中常用的区块：分组、卡片、列表行、徽标、空状态 */
+/* 页面中常用的区块：分组、列表行、徽标、空状态 */
 
 .section + .section {
   margin-top: var(--space-12);
@@ -22,16 +22,6 @@
 .sectionNote {
   font-size: var(--text-body);
   color: var(--color-text-secondary);
-}
-
-.card {
-  border-radius: var(--radius-xl);
-  background: var(--color-layer);
-  box-shadow: inset 0 0 0 1px var(--layer-stroke);
-}
-
-.padded {
-  padding: var(--space-6);
 }
 
 /* 分组列表 */

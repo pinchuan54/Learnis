@@ -20,15 +20,16 @@ import {
   useTimerStatus,
   useUpdateSettings,
 } from '../../api/hooks';
+import { useLiveTimer } from '../../api/liveTimer';
 import type { Plan, Settings, TimerStatus } from '../../api/types';
 import { useBackendSync } from '../../api/useBackendSync';
 import { useNow } from '../../hooks/useNow';
 import { planColorVar } from '../../lib/planColors';
+import { readout } from '../../lib/readout';
 import { showFloatMenu } from './floatMenu';
 import { GROWTH, resizeRatio } from './geometry';
 import { DialTicks, FlipCard, PlayPause, Rolling } from './parts';
-import { arcStyle, formatClock, liquidShift, pad2, reading, timeline } from './timeline';
-import { useLiveTimer } from './liveTimer';
+import { arcStyle, formatClock, liquidShift, pad2, timeline } from './timeline';
 import { useFlowSync } from './useFlowSync';
 import { usePassthrough } from './usePassthrough';
 import { usePlacement } from './usePlacement';
@@ -90,12 +91,9 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
   );
   const target = (progress?.targetMinutes ?? 0) * 60;
   // 正 / 倒计时跟着主窗口的计时器表；主窗口不在「今天」页时用设置里的默认显示
-  const mode = (live?.display ?? settings.timerDisplay) === 'countUp' ? 'up' : 'down';
-  const shown = reading(studied, target, mode);
-  const line = timeline(studied, target, mode);
-  // 正计时、超出部分数字变大往上滚；倒计时变小往下滚
-  const dir = mode === 'down' && !shown.over ? -1 : 1;
-  const sign = shown.over ? '+' : '';
+  const shown = readout(live?.display ?? settings.timerDisplay, target, studied);
+  const countDown = shown.display === 'countDown';
+  const line = timeline(studied, target, countDown);
 
   const form = settings.floatForm;
   const pinned = settings.floatPinButton && form !== 'dial';
@@ -141,7 +139,7 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
   });
   usePassthrough();
 
-  useFlowSync(root, `${form}/${settings.floatFlow}/${mode}`, base, running);
+  useFlowSync(root, `${form}/${settings.floatFlow}/${shown.display}`, base, running);
 
   // 秒脉搏：每走一秒，极简的圆点、小圆表的整圈轻轻跳一下
   const pulse = running && settings.floatFlow === 'pulse';
@@ -235,7 +233,7 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
     running && 'running',
     shown.over && 'over',
     line.drain && 'drain',
-    mode === 'down' && 'down',
+    countDown && 'down',
     open && 'open',
     pinned && 'pin',
     !settings.floatProgress && 'no-day',
@@ -292,7 +290,11 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
                   </span>
                 </span>
                 {toggleButton('btn-b')}
-                <Rolling className="w-time" text={sign + formatClock(shown.seconds)} dir={dir} />
+                <Rolling
+                  className="w-time"
+                  text={shown.sign + formatClock(shown.seconds)}
+                  dir={shown.dir}
+                />
               </>
             )}
             {form === 'flip' && (
@@ -301,15 +303,17 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
                   <span className="d-day" style={{ transform: shift }} />
                 </span>
                 {toggleButton('btn-d')}
-                <span className="d-sign" aria-hidden="true">
-                  +
-                </span>
-                <FlipCard text={String(h)} reverse={mode === 'down'} hidden={h === 0} />
+                {shown.sign && (
+                  <span className="d-sign" aria-hidden="true">
+                    {shown.sign}
+                  </span>
+                )}
+                <FlipCard text={String(h)} reverse={countDown} hidden={h === 0} />
                 <FlipCard
                   text={pad2(Math.floor((shown.seconds % 3600) / 60))}
-                  reverse={mode === 'down'}
+                  reverse={countDown}
                 />
-                <FlipCard text={pad2(shown.seconds % 60)} reverse={mode === 'down'} />
+                <FlipCard text={pad2(shown.seconds % 60)} reverse={countDown} />
               </>
             )}
             {form === 'dial' && (
@@ -335,10 +339,14 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
                 <span className="c-face">
                   <Rolling
                     className="w-time c-time"
-                    text={sign + formatClock(shown.seconds, true)}
-                    dir={dir}
+                    text={shown.sign + formatClock(shown.seconds, true)}
+                    dir={shown.dir}
                   />
-                  <Rolling className="w-time c-sec" text={pad2(shown.seconds % 60)} dir={dir} />
+                  <Rolling
+                    className="w-time c-sec"
+                    text={pad2(shown.seconds % 60)}
+                    dir={shown.dir}
+                  />
                 </span>
                 {toggleButton('btn-c')}
               </>

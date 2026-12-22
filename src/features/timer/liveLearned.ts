@@ -1,8 +1,8 @@
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
+import { FLOAT_READY_EVENT, LIVE_TIMER_EVENT, type LiveTimer } from '../../api/liveTimer';
 import type { TimerDisplay } from '../../api/types';
 import { inTauri } from '../../lib/platform';
-import { FLOAT_READY_EVENT, LIVE_TIMER_EVENT, type LiveTimer } from '../float/liveTimer';
 
 /** 计时器表上正在显示的今天已学（含拖动中的调整），顶部计时胶囊跟着它走 */
 export interface LiveLearned {

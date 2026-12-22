@@ -1,0 +1,184 @@
+/* ---------- 分区 ---------- */
+
+.section + .section {
+  margin-top: var(--space-14);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
+}
+
+.sectionTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-title3);
+  font-weight: 700;
+  line-height: 1.17;
+}
+
+.sectionText {
+  font-size: var(--text-callout);
+  color: var(--color-text-secondary);
+}
+
+/* ---------- 设置项 ---------- */
+
+.group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-lg);
+  background: var(--color-layer);
+  box-shadow: inset 0 0 0 1px var(--layer-stroke);
+}
+
+.settingRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  min-height: 64px;
+  padding: var(--space-4) var(--space-5);
+}
+
+.settingRow + .settingRow::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--space-5);
+  right: 0;
+  border-top: 1px solid var(--color-separator);
+}
+
+.settingText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settingTitle {
+  font-size: var(--text-callout);
+}
+
+.settingHint {
+  font-size: var(--text-footnote);
+  color: var(--color-text-secondary);
+}
+
+/* 当前形态用不上的设置项变淡 */
+.settingRow[aria-disabled='true'] {
+  opacity: 0.4;
+  pointer-events: none;
+  transition: opacity var(--duration-normal) var(--ease-standard);
+}
+
+.control {
+  flex: none;
+}
+
+/* 滑块 + 数值（悬浮窗大小、不透明度、多久没动算离开） */
+.range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.range input {
+  width: 160px;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* 已填部分浅蓝（--p 是已填的长度，由组件设置） */
+.range input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--range-fill) 0 0) 0 / var(--p) 100% no-repeat,
+    var(--color-fill);
+}
+
+/* 圆钮：同色小圆点，外圈一道描边；悬停略放大，按住缩回一点 */
+.range input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  appearance: none;
+  border-radius: 50%;
+  background: var(--range-fill);
+  box-shadow:
+    0 0 0 2.5px var(--range-ring),
+    0 1px 4px 2px rgba(0, 0, 0, 0.18);
+  transition: scale var(--duration-fast) var(--ease-standard);
+}
+
+.range input:hover::-webkit-slider-thumb {
+  scale: 1.15;
+}
+
+.range input:active::-webkit-slider-thumb {
+  scale: 1.05;
+}
+
+.range input:focus-visible {
+  outline: none;
+}
+
+.range input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2.5px var(--range-ring),
+    0 0 0 5px var(--focus-ring);
+}
+
+.rangeValue {
+  min-width: 3.2em;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.select {
+  width: 160px;
+}
+
+.wide {
+  width: 260px;
+}
+
+.hotkey {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.keys {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: 7px;
+  background: var(--color-fill);
+  box-shadow: inset 0 -1px 0 var(--color-separator);
+  font-family: var(--font-sans);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+}
+
+.recording {
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  color: var(--color-accent);
+}

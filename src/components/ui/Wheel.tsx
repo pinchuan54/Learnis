@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { mod } from '../../features/timer/feel/spring';
+import { mod } from '../../lib/math';
 import styles from './Wheel.module.css';
 import { WHEEL_ITEM, WHEEL_RADIUS, WHEEL_STEP, WheelModel } from './wheelModel';
 

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { formatClock } from '../../lib/format';
+import { mod } from '../../lib/math';
+import { readout } from '../../lib/readout';
 import type { DialUnit } from './feel/preset';
-import { mod } from './feel/spring';
 import type { DialController } from './dial/controller';
 import { fadeInText } from './dial/fadeInText';
-import { dialValues } from './dial/reels';
 import styles from './AnalogStopwatch.module.css';
 
 const SIZE = 260;
@@ -82,13 +82,8 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
     let lastDragging: boolean | null = null;
     let lastActivePart: string | null | undefined = undefined;
     return controller.subscribe((frame) => {
-      const values = dialValues(
-        frame.display,
-        frame.targetSeconds,
-        frame.learnedLive,
-        frame.offset,
-      );
-      const seconds = Math.max(0, values.base + values.offset);
+      const shown = readout(frame.display, frame.targetSeconds, frame.learnedLive, frame.offset);
+      const seconds = Math.max(0, shown.seconds + shown.offset);
       const target: Record<Hand, number> = {
         minute: (mod(seconds, 3600) / 3600) * 360,
         second: (mod(seconds, 60) / 60) * 360,
@@ -139,7 +134,7 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
         }
       }
 
-      const countDown = frame.display === 'countDown' && !values.over;
+      const countDown = shown.dir < 0;
       if (countDown) {
         const d = sectorPath((Math.min(seconds, 3600) / 3600) * 360, R - 14);
         if (d !== lastSector) {
@@ -152,9 +147,9 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
         lastCountDown = countDown;
         root?.classList.toggle(styles.noSector, !countDown);
       }
-      if (values.over !== lastOver) {
-        lastOver = values.over;
-        root?.classList.toggle(styles.overtime, values.over);
+      if (shown.over !== lastOver) {
+        lastOver = shown.over;
+        root?.classList.toggle(styles.overtime, shown.over);
       }
       const dragging = frame.owner === 'analog' && frame.mode === 'drag';
       if (dragging !== lastDragging) {
@@ -162,14 +157,12 @@ export function AnalogStopwatch({ controller }: { controller: DialController }) 
         root?.classList.toggle(styles.dragging, dragging);
       }
 
-      const label =
-        frame.display === 'countDown' ? (values.over ? '额外学习' : '剩余') : '今天已学';
-      fadeInText(labelRef.current, label);
-      const digits = `${values.over && frame.display === 'countDown' ? '+' : ''}${formatClock(seconds)}`;
+      fadeInText(labelRef.current, shown.label);
+      const digits = shown.sign + formatClock(seconds);
       if (digits !== lastDigits && digitsRef.current) {
         lastDigits = digits;
         digitsRef.current.textContent = digits;
-        svgRef.current?.setAttribute('aria-label', `${label} ${digits}`);
+        svgRef.current?.setAttribute('aria-label', `${shown.label} ${digits}`);
       }
       return morph !== null;
     });

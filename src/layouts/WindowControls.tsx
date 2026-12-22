@@ -1,6 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useState } from 'react';
-import { CloseGlyph, MaximizeGlyph, MinimizeGlyph, RestoreGlyph } from './icons';
+import { CloseGlyph, MaximizeGlyph, MinimizeGlyph, RestoreGlyph } from '../components/icons';
 import styles from './WindowControls.module.css';
 
 /** Windows 窗口按钮：最小化、最大化 / 向下还原、关闭 */

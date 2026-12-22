@@ -2,13 +2,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { useBackendSync } from '../api/useBackendSync';
-import { GlobalNav } from '../components/GlobalNav';
 import { AwayCard } from '../features/timer/AwayCard';
 import { CountdownReminderCard } from '../features/timer/CountdownReminderCard';
 import { useWindowVisible } from '../hooks/useWindowVisible';
 import { inTauri } from '../lib/platform';
 import { useWindowMaterial } from '../theme/useWindowMaterial';
 import styles from './AppLayout.module.css';
+import { GlobalNav } from './GlobalNav';
 
 /** 应用外壳：顶部导航栏 + 滚动内容区（窗口底色是系统材质时，两者都透出材质） */
 export function AppLayout() {

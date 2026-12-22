@@ -42,9 +42,21 @@ npm run rust:lint    # Clippy
 npm run rust:test    # Rust 单元测试
 ```
 
+改了界面代码，再跑一次截图对比，约半分钟（Windows，需要 Microsoft Edge 和 Node.js 22.18 以上）：
+
+```bash
+npm run check:ui                  # 当前代码和 main 比
+npm run check:ui -- v0.3.7        # 和指定的版本比
+npm run check:ui -- --only=悬浮窗 # 只比名字里有这几个字的画面
+```
+
+它用同一份假数据、同一时刻分别打开改动前后的页面，逐像素比较主窗口各页和悬浮窗，把不一样的画面拼成「旧 | 新 | 差异」存到 `src-tauri/target/ui-check/diff/`。有差别不一定是错，看图确认是不是想要的改动。整理代码时应该一处差别都没有。
+
 ## 架构
 
 - **Rust 端是唯一的数据来源**：SQLite 存储、计划分配、计时、调整、统计都在 `src-tauri/src/domain` 中实现并配单元测试；前端只负责界面，通过命令读写数据。
+- **引用方向**：页面和外壳（`pages`、`layouts`）→ 功能（`features`）→ 公共部分（`components`、`api`、`hooks`、`theme`、`lib`），写反时 ESLint 会报错。写反了多半是放错了位置，挪过去即可。
+- **计时读数只有一份规则**：表上显示什么、什么时候变色、什么时候加「+」，都由 `src/lib/readout.ts` 决定，主窗口和悬浮窗共用。
 - **时间约定**：时间点存 UTC 毫秒；「哪一天」按设置中的时区计算，日界线为该时区 0 点，跨天的学习记录自动切分。
 - **计时可靠**：只记录开始 / 结束时间戳，关闭窗口、崩溃、重启都不会丢失计时。
 - **目标 = 基础分配 − 调出 + 调入**：创建计划时均分到学习日；没学够的时长挂起，可均分、拆分或顺延；学超的部分只计入总时长。
@@ -53,20 +65,21 @@ npm run rust:test    # Rust 单元测试
 
 ```
 src/                 前端（React + TypeScript）
-  api/               类型化的后端调用、数据查询（TanStack Query）与后台事件同步
-  components/        通用组件（顶部导航栏、窗口按钮、图标）
+  api/               类型化的后端调用、数据查询（TanStack Query）、后台事件与窗口之间的同步
+  components/        通用组件（图标）
     ui/              基础控件（按钮、面板、分段控件、开关、小日历、进度环、提示条）
-  features/          功能模块：计划、月历、计时器、日详情、未达标调整、检查更新、悬浮窗
+  features/          功能模块：计划、月历、计时器、日详情、未达标调整、设置、检查更新、悬浮窗
   hooks/             通用 React 钩子
-  layouts/           页面外壳
+  layouts/           页面外壳（顶部导航栏、窗口按钮）
   pages/             各页面（今天 / 某天、月历、计划、设置）
   theme/             外观（浅色 / 深色 / 跟随系统）
-  lib/               与界面无关的工具函数（配单元测试）
+  lib/               与界面无关的计算：计时读数、日期、格式等（配单元测试）
   styles/            设计令牌、配色与通用区块样式
 float.html           悬浮窗页面入口（主窗口是 index.html，悬浮窗只加载自己用到的部分）
 public/              静态文件（渲染前应用外观的脚本）
 prototypes/          交互原型（独立网页，不参与构建）：timer-drag 是计时器拖动调时间的手感原型
-scripts/             发版脚本（生成自动更新用的 latest.json、打本地测试包）
+scripts/             发版脚本（生成自动更新用的 latest.json、打本地测试包）、样式检查
+  ui-check/          界面截图对比（npm run check:ui）
 src-tauri/src/       桌面端（Rust）
   db/                SQLite 连接与表结构迁移
   domain/            业务逻辑：计划分配、计时、调整、待办、设置、概览统计

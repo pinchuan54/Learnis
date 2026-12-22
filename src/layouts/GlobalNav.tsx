@@ -1,13 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import { api } from '../api/client';
 import { useClock, usePlans, useSettings, useTimerStatus } from '../api/hooks';
-import { useFloatOpen } from '../features/float/useFloatOpen';
-import { useLiveLearned } from '../features/timer/liveLearned';
-import { useNow } from '../hooks/useNow';
-import { dayName } from '../lib/dates';
-import { formatClock } from '../lib/format';
-import { planColorVar } from '../lib/planColors';
-import { inTauri } from '../lib/platform';
 import {
   CalendarIcon,
   FloatIcon,
@@ -15,7 +8,14 @@ import {
   SettingsIcon,
   StopwatchIcon,
   TargetIcon,
-} from './icons';
+} from '../components/icons';
+import { useFloatOpen } from '../features/float/useFloatOpen';
+import { useLiveLearned } from '../features/timer/liveLearned';
+import { useNow } from '../hooks/useNow';
+import { dayName } from '../lib/dates';
+import { formatClock } from '../lib/format';
+import { planColorVar } from '../lib/planColors';
+import { inTauri } from '../lib/platform';
 import styles from './GlobalNav.module.css';
 import { useNavThumb } from './useNavThumb';
 import { WindowControls } from './WindowControls';

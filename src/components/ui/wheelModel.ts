@@ -1,4 +1,4 @@
-import { mod } from '../../features/timer/feel/spring';
+import { mod } from '../../lib/math';
 
 /** 一格的高度（像素）和角度（度），决定滚轮的圆弧 */
 export const WHEEL_ITEM = 36;

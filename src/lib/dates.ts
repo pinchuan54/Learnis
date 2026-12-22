@@ -48,10 +48,6 @@ export function weekdayIndex(key: string): number {
   return (toUtcDate(key).getUTCDay() + 6) % 7;
 }
 
-export function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
 export function shiftMonth(year: number, month: number, delta: number) {
   const index = year * 12 + (month - 1) + delta;
   return { year: Math.floor(index / 12), month: (index % 12) + 1 };
