@@ -34,8 +34,8 @@ export const queryKeys = {
 
 // ---------- 查询 ----------
 
-export const useClock = () =>
-  useQuery({ queryKey: queryKeys.clock, queryFn: api.getClock, refetchInterval: 60_000 });
+/** 今天是几号。跨天时后端会通知刷新，不用定时查 */
+export const useClock = () => useQuery({ queryKey: queryKeys.clock, queryFn: api.getClock });
 
 export const useSettings = () =>
   useQuery({ queryKey: queryKeys.settings, queryFn: api.getSettings });

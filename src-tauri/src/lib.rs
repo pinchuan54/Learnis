@@ -4,7 +4,8 @@
 //! - `time`：时区、日界线与跨天切分
 //! - `domain`：计划分配、计时、调整、待办、设置等业务逻辑（与界面无关，配单元测试）
 //! - `commands`：暴露给前端的命令
-//! - `desktop`：托盘、全局快捷键、悬浮窗、计时监视与通知（仅桌面端）
+//! - `desktop`：托盘、全局快捷键、计时监视与通知（仅桌面端）
+//! - `float`：悬浮窗显示什么、放在哪里、窗口（仅桌面端）
 //! - `platform`：和操作系统直接打交道的代码，每个平台一份实现，接口一样。别处不判断平台
 
 mod applog;
@@ -14,6 +15,8 @@ mod db;
 mod desktop;
 mod domain;
 mod error;
+#[cfg(desktop)]
+mod float;
 mod platform;
 mod time;
 
@@ -52,14 +55,14 @@ pub fn run() {
                 tauri::WindowEvent::CloseRequested { api, .. } if desktop::close_to_tray(app) => {
                     api.prevent_close();
                     desktop::hide_main_window(app);
-                    desktop::float::main_window_left(app);
+                    float::main_window_left(app);
                 }
                 tauri::WindowEvent::Resized(_) => {
                     let minimized = window.is_minimized().unwrap_or(false);
                     let visible = window.is_visible().unwrap_or(false) && !minimized;
                     desktop::notify_main_visibility(app, visible);
                     if minimized {
-                        desktop::float::main_window_left(app);
+                        float::main_window_left(app);
                     }
                 }
                 _ => {}
@@ -101,7 +104,6 @@ pub fn run() {
             commands::list_pending,
             commands::adjust_day,
             commands::undo_adjustment,
-            commands::resolve_pending_automatically,
             commands::create_todo,
             commands::update_todo,
             commands::delete_todo,
@@ -126,7 +128,13 @@ pub fn run() {
             #[cfg(desktop)]
             commands::enter_float,
             #[cfg(desktop)]
-            commands::close_float,
+            commands::float_ready,
+            #[cfg(desktop)]
+            commands::toggle_float_timer,
+            #[cfg(desktop)]
+            commands::show_float_menu,
+            #[cfg(desktop)]
+            commands::zoom_float,
             #[cfg(desktop)]
             commands::float_is_open,
             #[cfg(desktop)]

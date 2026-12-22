@@ -1,12 +1,11 @@
 //! 桌面端系统集成：托盘、全局快捷键、悬浮窗、计时监视与系统通知、倒计时归零提醒、离开时自动暂停、关闭到托盘、开机自启、检查更新。
 
 pub mod away;
-pub mod float;
 pub mod hotkey;
 pub mod material;
 pub mod reminder;
 pub mod startup;
-mod tray;
+pub mod tray;
 pub mod updater;
 mod watcher;
 
@@ -18,10 +17,13 @@ use tauri_plugin_notification::NotificationExt;
 use crate::db::Db;
 use crate::domain::{Ctx, plans, sessions, settings};
 use crate::error::AppResult;
+use crate::float;
 use crate::platform::{self, Reply};
 
-/// 计时状态在界面之外发生变化（托盘、快捷键、通知里的按钮、离开时自动暂停）时通知前端刷新
+/// 计时状态在主窗口之外发生变化（托盘、快捷键、悬浮窗、通知里的按钮、离开时自动暂停、跨天）时通知各处刷新
 pub const TIMER_CHANGED_EVENT: &str = "timer-changed";
+/// 改了数据的一方通知其他地方刷新：主窗口页面改完后发（带自己的标签，自己不用再刷新），悬浮窗改设置后也发
+pub const DATA_CHANGED_EVENT: &str = "data-changed";
 /// 主窗口显示 / 隐藏（含最小化）状态变化时通知主窗口前端暂停或恢复渲染
 const WINDOW_VISIBILITY_EVENT: &str = "window-visibility";
 
@@ -29,6 +31,7 @@ const WINDOW_VISIBILITY_EVENT: &str = "window-visibility";
 static MAIN_VISIBILITY: AtomicU8 = AtomicU8::new(0);
 
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    float::setup(app);
     // 主窗口在配置里默认隐藏：先开材质（窗口是透明的），再决定是否显示，避免静默启动时窗口闪一下
     material::sync(app);
     startup::show_main_window_on_launch(app);
@@ -148,8 +151,13 @@ enum Toggled {
     NoPlan,
 }
 
-/// 切换计时：正在计时则暂停，否则开始最近使用的计划（托盘与快捷键共用）
+/// 托盘、快捷键切换计时：主窗口不在前台时发个通知，不然看不到有没有生效
 pub fn toggle_timer<R: Runtime>(app: &AppHandle<R>) {
+    switch_timer(app, main_window_focused(app));
+}
+
+/// 切换计时：正在计时则暂停，否则开始最近使用的计划。`quiet` 时开始、暂停都不发通知
+pub fn switch_timer<R: Runtime>(app: &AppHandle<R>, quiet: bool) {
     let db = app.state::<Db>();
     let result: AppResult<Toggled> = db.with(|conn| {
         let ctx = Ctx::load(conn)?;
@@ -166,7 +174,6 @@ pub fn toggle_timer<R: Runtime>(app: &AppHandle<R>) {
         }
     });
 
-    let quiet = main_window_focused(app);
     match result {
         Ok(Toggled::Started(name)) if !quiet => {
             notify(app, "开始计时", &format!("正在学习：{name}"))

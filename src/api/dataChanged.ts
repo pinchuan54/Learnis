@@ -3,8 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { inTauri } from '../lib/platform';
 
 /**
- * 跨窗口的数据变化通知（主窗口 ⇄ 悬浮窗）：一个窗口改了数据，其他窗口收到后刷新。
- * 事件里带上发出窗口的标签，发出的窗口自己已经刷新过，收到时忽略。
+ * 数据变化的通知：主窗口改了数据，后端收到后更新悬浮窗；在悬浮窗上改了设置，后端发给主窗口。
+ * 事件里带上发出方的标签，自己发的已经刷新过，收到时忽略。
  */
 export const DATA_CHANGED_EVENT = 'data-changed';
 

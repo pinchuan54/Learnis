@@ -1,6 +1,3 @@
-import { emitTo } from '@tauri-apps/api/event';
-import type { Theme } from '@tauri-apps/api/window';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   type CSSProperties,
   type MouseEvent,
@@ -11,29 +8,14 @@ import {
   useState,
 } from 'react';
 import { api } from '../../api/client';
-import {
-  queryKeys,
-  usePlans,
-  useSettings,
-  useStartTimer,
-  useStopTimer,
-  useTimerStatus,
-  useUpdateSettings,
-} from '../../api/hooks';
-import { useLiveTimer } from '../../api/liveTimer';
-import type { Plan, Settings, TimerStatus } from '../../api/types';
-import { useBackendSync } from '../../api/useBackendSync';
-import { useNow } from '../../hooks/useNow';
-import { planColorVar } from '../../lib/planColors';
-import { readout } from '../../lib/readout';
-import { showFloatMenu } from './floatMenu';
+import type { FloatView } from '../../api/types';
 import { GROWTH, resizeRatio } from './geometry';
 import { DialTicks, FlipCard, PlayPause, Rolling } from './parts';
-import { arcStyle, formatClock, liquidShift, pad2, timeline } from './timeline';
+import { arcStyle, liquidShift } from './progress';
+import { useFloatView } from './useFloatView';
 import { useFlowSync } from './useFlowSync';
 import { usePassthrough } from './usePassthrough';
 import { usePlacement } from './usePlacement';
-import { useSystemTheme } from './useSystemTheme';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SPRING = 'cubic-bezier(0.32, 1.28, 0.5, 1)';
@@ -41,65 +23,26 @@ const SPRING = 'cubic-bezier(0.32, 1.28, 0.5, 1)';
 /** 大小按 5% 一档，限制在 80% ~ 200% */
 const clampScale = (value: number) => Math.round(Math.min(200, Math.max(80, value)) / 5) * 5;
 
-/** 悬浮窗页面：设置、计时状态、计划、系统深浅色都读到后才渲染，第一次出现就是最终的样子 */
+/** 悬浮窗页面：显示什么由后端算好推过来，这里只管画。第一份到了才渲染，第一次出现就是最终的样子 */
 export function FloatApp() {
-  useBackendSync();
-  const { data: settings } = useSettings();
-  const { data: status } = useTimerStatus();
-  const { data: plans } = usePlans(true);
-  const systemTheme = useSystemTheme();
-  if (!settings || !status || !plans || !systemTheme) return null;
-  return (
-    <FloatWidget settings={settings} status={status} plans={plans} systemTheme={systemTheme} />
-  );
+  const view = useFloatView();
+  return view && <FloatWidget view={view} />;
 }
 
-interface WidgetProps {
-  settings: Settings;
-  status: TimerStatus;
-  plans: Plan[];
-  systemTheme: Theme;
-}
-
-function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
-  const queryClient = useQueryClient();
-  const updateSettings = useUpdateSettings();
-  const startTimer = useStartTimer();
-  const stopTimer = useStopTimer();
+function FloatWidget({ view }: { view: FloatView }) {
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
 
-  // 点按钮后界面立刻切到新状态，不等后台返回
-  const [optimistic, setOptimistic] = useState<boolean | null>(null);
-  const serverRunning = Boolean(status.running);
-  const running = optimistic ?? serverRunning;
-  const now = useNow(1000, serverRunning);
+  const { reading, skin: form, options } = view;
+  const { texts, dir, progress, state } = reading;
+  const { running, level } = state;
+  const studied = Math.floor(reading.studied);
 
-  // 不在计时时，planToday 是最近使用的计划：显示它，点开始也开始它
-  const progress = status.planToday;
-  const plan = plans.find((item) => item.id === progress?.planId);
-  // 主窗口「今天」页的计时器表比后台数据新（拖动调整中、刚开始 / 暂停还没刷新到）时跟着它走
-  const live = useLiveTimer();
-  const follow = live !== null && live.planId === progress?.planId && live.at > status.nowMs;
-  const base = {
-    seconds: follow ? live.seconds : (progress?.studiedSeconds ?? 0),
-    at: follow ? live.at : status.nowMs,
-    running: serverRunning,
-  };
-  const studied = Math.floor(
-    base.seconds + (serverRunning ? Math.max(0, (now - base.at) / 1000) : 0),
-  );
-  const target = (progress?.targetMinutes ?? 0) * 60;
-  // 正 / 倒计时跟着主窗口的计时器表；主窗口不在「今天」页时用设置里的默认显示
-  const shown = readout(live?.display ?? settings.timerDisplay, target, studied);
-  const countDown = shown.display === 'countDown';
-  const line = timeline(studied, target, countDown);
-
-  const form = settings.floatForm;
-  const pinned = settings.floatPinButton && form !== 'dial';
-  const [preview, setPreview] = useState<number | null>(null);
-  const scale = preview ?? settings.floatScale;
-  const growth = pinned ? 0 : GROWTH[form] * (scale / 100);
+  // 拖角时先按拖到的大小显示，松手才保存；后端给出新的大小后就用后端的
+  const [preview, setPreview] = useState<{ from: number; to: number; held: boolean } | null>(null);
+  if (preview && !preview.held && preview.from !== view.scale) setPreview(null);
+  const scale = preview?.to ?? view.scale;
+  const growth = options.pin ? 0 : GROWTH[form] * (scale / 100);
 
   // 悬停意图：鼠标停 0.12 秒才展开，单纯掠过不触发；离开悬浮窗本身的形状（含拖角那一圈弧）才收回
   const [open, setOpen] = useState(false);
@@ -134,15 +77,16 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
     growth,
     scale,
     open,
-    locked: settings.floatLocked,
+    locked: view.locked,
     onShown,
   });
   usePassthrough();
 
-  useFlowSync(root, `${form}/${settings.floatFlow}/${shown.display}`, base, running);
+  const base = { seconds: reading.studied, at: view.at, running };
+  useFlowSync(root, `${form}/${options.flow}/${dir}`, base, running);
 
   // 秒脉搏：每走一秒，极简的圆点、小圆表的整圈轻轻跳一下
-  const pulse = running && settings.floatFlow === 'pulse';
+  const pulse = running && options.flow === 'pulse';
   useEffect(() => {
     if (!pulse) return;
     const el = root.current?.querySelector(form === 'dial' ? '.c-ring' : '.btn-b');
@@ -152,30 +96,24 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
     });
   }, [pulse, form, studied]);
 
-  // 配色和 Learnis 的外观无关：白、黑，或跟随系统；计划颜色按配色取浅色 / 深色那套
-  const skin = settings.floatSkin === 'system' ? systemTheme : settings.floatSkin;
+  // 配色和 Learnis 的外观无关：白、黑，或跟随系统
+  const theme = view.dark ? 'dark' : 'light';
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = skin;
-  }, [skin]);
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
-  const save = (patch: Partial<Settings>) => {
-    // 先改本地缓存，悬浮窗马上变，不等后台返回
-    queryClient.setQueryData<Settings>(queryKeys.settings, (old) => old && { ...old, ...patch });
-    updateSettings.mutate(patch);
-  };
-
-  // 在悬浮窗上按住 Ctrl 滚动滚轮调大小（每次渲染重新挂，拿到的总是当前大小）
+  // 在悬浮窗上按住 Ctrl 滚动滚轮调大小，5% 一档
   useEffect(() => {
     const el = root.current;
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
-      save({ floatScale: clampScale(scale - Math.sign(event.deltaY) * 5) });
+      void api.zoomFloat(-Math.sign(event.deltaY) * 5);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  });
+  }, []);
 
   // 拖角：在贴边方向的对角，按住往外拉按比例缩放，贴着的边不动；松手保存
   const resize = useRef<{ sx: number; sy: number; s0: number; box: DOMRect } | null>(null);
@@ -189,36 +127,18 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
     const r = resize.current;
     if (!r) return;
     const ratio = resizeRatio(event.screenX - r.sx, event.screenY - r.sy, r.box, placement);
-    setPreview(clampScale(r.s0 * ratio));
+    setPreview({ from: view.scale, to: clampScale(r.s0 * ratio), held: true });
   };
   const onGripUp = () => {
-    if (resize.current && preview !== null) save({ floatScale: preview });
+    if (!resize.current) return;
     resize.current = null;
-    setPreview(null);
-  };
-
-  const toggle = () => {
-    // 还没有任何计划：回主窗口去建
-    if (!progress) {
-      void api.openMainWindow();
-      return;
-    }
-    setOptimistic(!running);
-    const done = { onSettled: () => setOptimistic(null) };
-    if (running) stopTimer.mutate(undefined, done);
-    else startTimer.mutate(progress.planId, done);
+    setPreview((last) => last && { ...last, held: false });
+    if (scale !== view.scale) void api.zoomFloat(scale - view.scale);
   };
 
   const onContextMenu = (event: MouseEvent) => {
     event.preventDefault();
-    void showFloatMenu(settings, {
-      save,
-      openMain: () => void api.openMainWindow(),
-      hide: () => void api.closeFloat(),
-      openSettings: () => {
-        void api.openMainWindow().then(() => emitTo('main', 'navigate', '/settings/float'));
-      },
-    });
+    void api.showFloatMenu();
   };
 
   // 双击按钮以外的地方回到主窗口（悬浮窗照旧开着）
@@ -231,40 +151,39 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
     // 「时间在走」的动画挂在 flowing 上；由 useFlowSync 按秒数重新开始，这里一直带着，重新渲染不会丢
     'flowing',
     running && 'running',
-    shown.over && 'over',
-    line.drain && 'drain',
-    countDown && 'down',
+    state.over && 'over',
+    state.drain && 'drain',
+    dir < 0 && 'down',
     open && 'open',
-    pinned && 'pin',
-    !settings.floatProgress && 'no-day',
-    settings.floatFlipProgress && 'd-day-on',
-    settings.floatDim && 'dim',
-    settings.floatLocked && 'locked',
-    settings.floatGrip && 'has-grip',
+    options.pin && 'pin',
+    form === 'flip' ? options.today && 'd-day-on' : !options.today && 'no-day',
+    view.dim && 'dim',
+    view.locked && 'locked',
+    view.grip && 'has-grip',
     dragging && 'dragging',
-    preview !== null && 'resizing',
+    preview?.held && 'resizing',
   ];
   const label = running ? '暂停计时' : '开始计时';
-  const shift = liquidShift(line.p, line.drain);
+  const onToggle = () => void api.toggleFloatTimer();
+  const shift = liquidShift(progress, state.drain);
   const toggleButton = (className: string) => (
-    <button type="button" className={`tg ${className}`} aria-label={label} onClick={toggle}>
+    <button type="button" className={`tg ${className}`} aria-label={label} onClick={onToggle}>
       <PlayPause />
     </button>
   );
-  const h = Math.floor(shown.seconds / 3600);
-
   return (
     <div
       ref={root}
       className={classes.filter(Boolean).join(' ')}
       data-form={form}
-      data-flow={settings.floatFlow}
-      data-skin={skin}
+      data-flow={options.flow}
+      data-skin={theme}
       data-ax={placement.ax ?? 'center'}
       data-ay={placement.ay ?? 'center'}
-      data-lv={line.level}
-      data-under={line.under}
-      style={{ '--plan': planColorVar(plan?.color ?? 'blue') } as CSSProperties}
+      data-lv={level}
+      // 垫着的是哪一轮：-1 是学满目标的计划色
+      data-under={state.under ? (level > 1 ? level - 1 : -1) : 0}
+      style={{ '--plan': reading.colors.plan } as CSSProperties}
       onContextMenu={onContextMenu}
     >
       <div ref={content} className="fa">
@@ -290,11 +209,7 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
                   </span>
                 </span>
                 {toggleButton('btn-b')}
-                <Rolling
-                  className="w-time"
-                  text={shown.sign + formatClock(shown.seconds)}
-                  dir={shown.dir}
-                />
+                <Rolling className="w-time" text={texts.clock} dir={dir} />
               </>
             )}
             {form === 'flip' && (
@@ -303,17 +218,14 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
                   <span className="d-day" style={{ transform: shift }} />
                 </span>
                 {toggleButton('btn-d')}
-                {shown.sign && (
+                {texts.sign && (
                   <span className="d-sign" aria-hidden="true">
-                    {shown.sign}
+                    {texts.sign}
                   </span>
                 )}
-                <FlipCard text={String(h)} reverse={countDown} hidden={h === 0} />
-                <FlipCard
-                  text={pad2(Math.floor((shown.seconds % 3600) / 60))}
-                  reverse={countDown}
-                />
-                <FlipCard text={pad2(shown.seconds % 60)} reverse={countDown} />
+                <FlipCard text={texts.h || '0'} reverse={dir < 0} hidden={!texts.h} />
+                <FlipCard text={texts.mm} reverse={dir < 0} />
+                <FlipCard text={texts.ss} reverse={dir < 0} />
               </>
             )}
             {form === 'dial' && (
@@ -326,7 +238,7 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
                     cy="28"
                     r="24"
                     pathLength={100}
-                    style={arcStyle(line.p, line.drain)}
+                    style={arcStyle(progress, state.drain)}
                   />
                   <circle className="mring" cx="28" cy="28" r="19.6" />
                   <circle className="marc" cx="28" cy="28" r="19.6" pathLength={100} />
@@ -337,16 +249,8 @@ function FloatWidget({ settings, status, plans, systemTheme }: WidgetProps) {
                   </g>
                 </svg>
                 <span className="c-face">
-                  <Rolling
-                    className="w-time c-time"
-                    text={shown.sign + formatClock(shown.seconds, true)}
-                    dir={shown.dir}
-                  />
-                  <Rolling
-                    className="w-time c-sec"
-                    text={pad2(shown.seconds % 60)}
-                    dir={shown.dir}
-                  />
+                  <Rolling className="w-time c-time" text={texts.hm} dir={dir} />
+                  <Rolling className="w-time c-sec" text={texts.ss} dir={dir} />
                 </span>
                 {toggleButton('btn-c')}
               </>

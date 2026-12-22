@@ -270,6 +270,54 @@ export type FloatFlow = 'ruler' | 'minuteLine' | 'pulse' | 'none';
 /** 悬浮窗配色：白 / 黑 / 跟随系统（和 Learnis 的外观分开设置） */
 export type FloatSkin = 'light' | 'dark' | 'system';
 
+/** 这一刻的读数，规则都在后端算好（Rust 端 float::reading::Reading） */
+export interface Reading {
+  /** 整段时间、时:分、时、分、秒、前面的「+」；空的不显示 */
+  texts: Record<'clock' | 'hm' | 'h' | 'mm' | 'ss' | 'sign', string>;
+  /** 今天已学多少秒（带小数），一直在变大 */
+  studied: number;
+  /** 表上的秒数（带小数），和它在变大（1）还是变小（-1） */
+  seconds: number;
+  dir: 1 | -1;
+  /** 今天的进度，0 ~ 1，一格一格走 */
+  progress: number;
+  state: {
+    running: boolean;
+    /** 学过今天的目标了 */
+    over: boolean;
+    /** 进度亮的是还剩的那一段（倒计时） */
+    drain: boolean;
+    /** 进度下面垫着整条的上一轮 */
+    under: boolean;
+    /** 没学满是 0，学过目标后是第几轮（1 ~ 3） */
+    level: number;
+  };
+  /** 计划色、当前强调色（学过目标后一轮比一轮深）、垫在下面的上一轮的颜色 */
+  colors: Record<'plan' | 'accent' | 'under', string>;
+}
+
+/** 后端推给悬浮窗页面的一份内容（Rust 端 float::content::View） */
+export interface FloatView {
+  reading: Reading;
+  skin: FloatForm;
+  options: {
+    flow: FloatFlow;
+    /** 显示今天的进度 */
+    today: boolean;
+    /** 开始 / 暂停按钮一直显示 */
+    pin: boolean;
+  };
+  dark: boolean;
+  /** 大小，百分比 */
+  scale: number;
+  grip: boolean;
+  /** 不用时变淡 */
+  dim: boolean;
+  locked: boolean;
+  /** 读数是哪一刻的，UTC 毫秒 */
+  at: number;
+}
+
 /** 等待用户处理的倒计时归零提醒 */
 export interface CountdownReminder {
   /** 提醒针对的那次计时 */

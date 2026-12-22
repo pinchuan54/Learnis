@@ -15,10 +15,11 @@ use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_autostart::ManagerExt;
 
-use super::{float, show_main_window};
+use super::show_main_window;
 use crate::db::Db;
 use crate::domain::settings;
 use crate::error::{AppError, AppResult};
+use crate::float;
 
 /// 开机自启时附带的启动参数
 pub const AUTOSTART_ARG: &str = "--autostart";

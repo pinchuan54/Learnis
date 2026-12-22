@@ -4,7 +4,8 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 
-use super::{float, show_main_window, toggle_timer};
+use super::{show_main_window, toggle_timer};
+use crate::float;
 
 const TRAY_ID: &str = "learnis";
 

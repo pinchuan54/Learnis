@@ -1,5 +1,7 @@
 /** 假后端：按场景回答产品的全部查询。数据都标了接口类型，后端类型变了，类型检查会提醒更新这里 */
+import { emit } from '@tauri-apps/api/event';
 import type * as Api from '../../src/api/types';
+import { readout } from '../../src/lib/readout';
 import { EPOCH } from './clock';
 import type { Scene } from './scenes';
 
@@ -175,6 +177,57 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
     return { year, month, today: TODAY, days, plans: listed };
   };
 
+  // ---------- 悬浮窗 ----------
+  /** 推给悬浮窗的内容。规则在 Rust 的 float/reading.rs，这里照着算出场景用得到的部分（最多超出一轮） */
+  const floatView = (): Api.FloatView => {
+    const { floatForm: skin, timerDisplay } = settings;
+    const running = timer !== 'paused';
+    const at = Date.now();
+    const today = entryOn(plans[0], TODAY);
+    const studied = today.studiedSeconds + (running ? (at - EPOCH) / 1000 : 0);
+    const target = today.targetMinutes * 60;
+    const learned = Math.floor(studied);
+    const { display, sign, seconds, dir, over } = readout(timerDisplay, target, learned);
+    const [h, m, ss] = [seconds / 3600, (seconds % 3600) / 60, seconds % 60].map(Math.floor);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const [mm, down] = [pad(m), display === 'countDown'];
+    const passed = target > 0 ? learned / target - Number(over) : 1;
+    const dark = scene.theme === 'dark';
+    const [plan, overtime] = dark ? ['#0a84ff', '#ff9f0a'] : ['#007aff', '#ff9500'];
+    const level = over || target === 0 ? 1 : 0;
+    return {
+      reading: {
+        texts: {
+          clock: `${sign}${h > 0 ? `${h}:${mm}` : m}:${pad(ss)}`,
+          hm: `${sign}${h}:${mm}`,
+          h: h > 0 ? String(h) : '',
+          mm,
+          ss: pad(ss),
+          sign,
+        },
+        studied,
+        seconds: seconds + dir * (studied - learned),
+        dir: dir < 0 ? -1 : 1,
+        progress: Math.round(passed * 400) / 400,
+        state: { running, over, drain: down && !over, under: over && !down, level },
+        colors: { plan, accent: level ? overtime : plan, under: plan },
+      },
+      skin,
+      options: {
+        flow: settings.floatFlow,
+        today: skin === 'flip' ? settings.floatFlipProgress : settings.floatProgress,
+        pin: settings.floatPinButton && skin !== 'dial',
+      },
+      dark,
+      scale: settings.floatScale,
+      grip: settings.floatGrip,
+      dim: settings.floatDim,
+      locked: settings.floatLocked,
+      at,
+    };
+  };
+  const pushFloat = () => void emit('float-view', floatView());
+
   const recent = Array.from({ length: 14 }, (_, i) => dateKey(EPOCH - (13 - i) * DAY));
   const summaries: Api.PlanSummary[] = plans.map((item) => ({
     ...item,
@@ -216,6 +269,10 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
     get_away: nothing,
     list_pending: () => pending.filter(known),
     float_is_open: () => false,
+    float_ready: () => {
+      pushFloat();
+      if (timer !== 'paused') setInterval(pushFloat, 1000);
+    },
     set_float_passthrough: nothing,
     sync_window_material: () => false,
     'plugin:window|theme': () => scene.theme,
