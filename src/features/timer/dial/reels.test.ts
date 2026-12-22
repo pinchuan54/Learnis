@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeDigits, dialValues, reelPositions } from './reels';
+import { badgeDigits, reelPositions } from './reels';
 
 const round = (values: number[]) => values.map((v) => Math.round(v * 1000) / 1000);
 
@@ -25,25 +25,6 @@ describe('reelPositions', () => {
   it('往回拨借位，拨到 0 时整体归零', () => {
     expect(round(reelPositions(3207, -1800, 3600))).toEqual([0, 0, 2, 3, 2, 7]);
     expect(round(reelPositions(3207, -3207, 60))).toEqual([0, 0, 0, 0, 0, 0]);
-  });
-});
-
-describe('dialValues', () => {
-  it('倒计时显示剩余，拨动方向与已学相反', () => {
-    expect(dialValues('countDown', 7500, 3180, 60)).toEqual({
-      base: 4320,
-      offset: -60,
-      over: false,
-    });
-  });
-
-  it('超过目标后显示额外学习', () => {
-    expect(dialValues('countDown', 7500, 7600, 0)).toEqual({ base: 100, offset: 0, over: true });
-  });
-
-  it('正计时和没有目标时显示已学', () => {
-    expect(dialValues('countUp', 7500, 3180, 60)).toEqual({ base: 3180, offset: 60, over: false });
-    expect(dialValues('countDown', 0, 3180, 0)).toEqual({ base: 3180, offset: 0, over: false });
   });
 });
 

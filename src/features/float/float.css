@@ -382,12 +382,8 @@ body {
 }
 /* 倒计时学过目标后，和其他形态一样在前面加「+」 */
 .d-sign {
-  display: none;
   margin-right: -1px;
   color: var(--accent);
-}
-.float.over .d-sign {
-  display: inline;
 }
 .btn-d {
   flex: none;

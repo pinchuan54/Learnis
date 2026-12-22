@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcStyle, formatClock, liquidShift, reading, timeline } from './timeline';
+import { arcStyle, formatClock, liquidShift, timeline } from './timeline';
 
 describe('formatClock', () => {
   it('不到 1 小时显示分:秒，之后显示时:分:秒', () => {
@@ -14,44 +14,31 @@ describe('formatClock', () => {
   });
 });
 
-describe('reading', () => {
-  it('正计时显示已学', () => {
-    expect(reading(500, 3600, 'up')).toEqual({ seconds: 500, over: false });
-  });
-
-  it('倒计时显示剩余，学过目标后显示超出并标出', () => {
-    expect(reading(500, 3600, 'down')).toEqual({ seconds: 3100, over: false });
-    expect(reading(3700, 3600, 'down')).toEqual({ seconds: 100, over: true });
-  });
-});
-
 describe('timeline', () => {
   it('正计时亮走过的，倒计时亮还剩的，「现在」在同一处', () => {
-    expect(timeline(900, 3600, 'up')).toEqual({ p: 0.25, drain: false, level: 0, under: 0 });
-    expect(timeline(900, 3600, 'down')).toEqual({ p: 0.25, drain: true, level: 0, under: 0 });
+    expect(timeline(900, 3600, false)).toEqual({ p: 0.25, drain: false, level: 0, under: 0 });
+    expect(timeline(900, 3600, true)).toEqual({ p: 0.25, drain: true, level: 0, under: 0 });
   });
 
   it('学过目标后，超出的部分从左边涨：正计时垫着学满的计划色，倒计时下面是空的', () => {
-    expect(timeline(4500, 3600, 'up')).toEqual({ p: 0.25, drain: false, level: 1, under: -1 });
-    expect(timeline(4500, 3600, 'down')).toEqual({ p: 0.25, drain: false, level: 1, under: 0 });
+    expect(timeline(4500, 3600, false)).toEqual({ p: 0.25, drain: false, level: 1, under: -1 });
+    expect(timeline(4500, 3600, true)).toEqual({ p: 0.25, drain: false, level: 1, under: 0 });
   });
 
   it('每多学一个目标的时长就加深一层，垫着上一层，到第 3 层封顶', () => {
-    expect(timeline(3600 * 2 + 900, 3600, 'down')).toEqual({
+    expect(timeline(3600 * 2 + 900, 3600, true)).toEqual({
       p: 0.25,
       drain: false,
       level: 2,
       under: 1,
     });
-    expect(timeline(3600 * 3, 3600, 'up')).toMatchObject({ p: 0, level: 3, under: 2 });
-    expect(timeline(3600 * 6 + 1800, 3600, 'up')).toMatchObject({ p: 0.5, level: 3, under: 2 });
+    expect(timeline(3600 * 3, 3600, false)).toMatchObject({ p: 0, level: 3, under: 2 });
+    expect(timeline(3600 * 6 + 1800, 3600, false)).toMatchObject({ p: 0.5, level: 3, under: 2 });
   });
 
   it('今天没有目标：没学过是空的，学了算第一层学满', () => {
-    expect(timeline(0, 0, 'up')).toMatchObject({ p: 0, drain: false, level: 0 });
-    expect(timeline(0, 0, 'down')).toMatchObject({ p: 1, drain: true, level: 0 });
-    expect(timeline(60, 0, 'up')).toEqual({ p: 1, drain: false, level: 1, under: 0 });
-    expect(timeline(60, 0, 'down')).toEqual({ p: 1, drain: false, level: 1, under: 0 });
+    expect(timeline(0, 0, false)).toMatchObject({ p: 0, drain: false, level: 0 });
+    expect(timeline(60, 0, false)).toEqual({ p: 1, drain: false, level: 1, under: 0 });
   });
 });
 

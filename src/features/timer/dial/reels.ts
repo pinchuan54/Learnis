@@ -1,4 +1,3 @@
-import type { TimerDisplay } from '../../../api/types';
 import { mod } from '../../../lib/math';
 
 /** 电子计时器的每一位：一格多少秒、几进制（时十位、时个位、分十位、分个位、秒十位、秒个位） */
@@ -41,25 +40,6 @@ export function reelPositions(base: number, offset: number, activeUnit: number):
     const frac = clamp01((value - whole * reel.unit - (reel.unit - window)) / window);
     return mod(whole, reel.base) + frac;
   });
-}
-
-/**
- * 把「今天已学」换成表上的数：倒计时显示剩余，超过目标后显示额外学习；正计时显示已学。
- * learnedBase 是已保存的已学，learnedOffset 是正在拨动的部分；返回值的 offset 与表上的数同方向。
- */
-export function dialValues(
-  mode: TimerDisplay,
-  targetSeconds: number,
-  learnedBase: number,
-  learnedOffset: number,
-): { base: number; offset: number; over: boolean } {
-  const over = targetSeconds > 0 && learnedBase + learnedOffset > targetSeconds;
-  if (mode !== 'countDown' || targetSeconds <= 0) {
-    return { base: learnedBase, offset: learnedOffset, over };
-  }
-  return over
-    ? { base: learnedBase - targetSeconds, offset: learnedOffset, over }
-    : { base: targetSeconds - learnedBase, offset: -learnedOffset, over };
 }
 
 /** 徽标上的各位：时十位、时个位、冒号、分十位、分个位、冒号、秒十位、秒个位 */

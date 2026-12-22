@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { mod } from '../../lib/math';
+import { readout } from '../../lib/readout';
 import { springStep } from './feel/spring';
 import type { DialUnit } from './feel/preset';
 import type { DialController } from './dial/controller';
 import { digitalDragSeconds } from './dial/digitalDrag';
-import { DIGIT_REELS, dialValues, reelPositions } from './dial/reels';
+import { DIGIT_REELS, reelPositions } from './dial/reels';
 import { fadeInText } from './dial/fadeInText';
 import styles from './DigitalDisplay.module.css';
 
@@ -32,19 +33,19 @@ export function DigitalDisplay({ controller }: { controller: DialController }) {
     let lastDisplay: string | null = null;
     let lastAt: number | null = null;
     let lastOver: boolean | null = null;
-    let lastSigned: boolean | null = null;
+    let lastSign: string | null = null;
     let lastActivePart: string | null | undefined = undefined;
     return controller.subscribe((frame) => {
       const dt = lastAt === null ? 0 : Math.min(0.05, (frame.t - lastAt) / 1000);
       lastAt = frame.t;
-      const values = dialValues(
+      const { seconds, offset, over, sign, label } = readout(
         frame.display,
         frame.targetSeconds,
         frame.learnedShown,
         frame.offset,
       );
       const active = frame.mode === 'idle' ? 1 : frame.unit;
-      const positions = reelPositions(values.base, values.offset, active);
+      const positions = reelPositions(seconds, offset, active);
       const morph = lastDisplay !== null && lastDisplay !== frame.display;
       lastDisplay = frame.display;
       let animating = false;
@@ -67,25 +68,15 @@ export function DigitalDisplay({ controller }: { controller: DialController }) {
           strip.style.transform = transform;
         }
       });
-      if (values.over !== lastOver) {
-        rootRef.current?.classList.toggle(styles.over, values.over);
-        lastOver = values.over;
+      if (over !== lastOver) {
+        rootRef.current?.classList.toggle(styles.over, over);
+        lastOver = over;
       }
-      // 加号只在倒计时的「额外学习」里出现；正计时超过目标只变色
-      const signed = values.over && frame.display === 'countDown';
-      if (signed !== lastSigned) {
-        rootRef.current?.classList.toggle(styles.signed, signed);
-        lastSigned = signed;
+      if (sign !== lastSign) {
+        rootRef.current?.classList.toggle(styles.signed, sign !== '');
+        lastSign = sign;
       }
-      const label =
-        frame.display === 'countDown'
-          ? values.over
-            ? '额外学习'
-            : '剩余'
-          : frame.targetSeconds > 0
-            ? '今天已学'
-            : '今天已学（今天没有目标）';
-      fadeInText(labelRef.current, label);
+      fadeInText(labelRef.current, frame.targetSeconds > 0 ? label : `${label}（今天没有目标）`);
       const activePart = frame.owner === 'digital' ? frame.part : null;
       if (activePart !== lastActivePart) {
         lastActivePart = activePart;
