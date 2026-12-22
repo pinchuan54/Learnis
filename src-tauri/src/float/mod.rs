@@ -26,8 +26,8 @@ use crate::domain::sessions;
 use crate::domain::settings::{self, Settings};
 use crate::error::AppResult;
 use feed::Signal;
-pub use placement::{Placement, Point};
-pub use stage::{Part, Shape};
+pub use placement::{Placement, Point, Size};
+pub use stage::Part;
 pub use web::{drag, press, release, set_passthrough};
 
 pub const LABEL: &str = "float";
@@ -61,9 +61,9 @@ pub fn ready<R: Runtime>(app: &AppHandle<R>) {
     feed::send(app, Signal::Ready);
 }
 
-/// 画面量好了自己多大，据此摆窗口
-pub fn fit<R: Runtime>(app: &AppHandle<R>, shape: Shape) {
-    feed::send(app, Signal::Fit(shape));
+/// 画面量好了展开时多大，据此摆窗口
+pub fn fit<R: Runtime>(app: &AppHandle<R>, size: Size) {
+    feed::send(app, Signal::Fit(size));
 }
 
 /// v0.3.8 以前位置存在网页里，主窗口打开时交过来。已经有新位置就不管它

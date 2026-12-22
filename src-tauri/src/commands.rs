@@ -318,11 +318,11 @@ pub async fn float_ready<R: Runtime>(app: AppHandle<R>) {
     float::ready(&app);
 }
 
-/// 悬浮窗页面量好了自己多大，据此摆窗口
+/// 悬浮窗页面量好了展开时多大，据此摆窗口
 #[cfg(desktop)]
 #[tauri::command]
-pub fn fit_float<R: Runtime>(app: AppHandle<R>, shape: float::Shape) {
-    float::fit(&app, shape);
+pub fn fit_float<R: Runtime>(app: AppHandle<R>, size: float::Size) {
+    float::fit(&app, size);
 }
 
 /// 在悬浮窗上按下左键、按着移动、松手。不用异步命令：异步的先后不保证

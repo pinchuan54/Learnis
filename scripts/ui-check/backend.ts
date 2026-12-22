@@ -81,7 +81,7 @@ const TARGETS = { running: 150, paused: 150, over: 90, noTarget: 0 };
 const RATIOS = [1, 0.6, 1.4, 0, 1, 0.35, 1.1];
 
 export function createBackend(scene: Scene): Record<string, (args: never) => unknown> {
-  const timer = scene.timer ?? 'running';
+  const { timer = 'running', pause = Infinity } = scene;
   const settings: Api.Settings = { ...SETTINGS, floatSkin: scene.theme, ...scene.settings };
   const plans = PLANS.slice(0, scene.plans);
   /** 只留场景里有的计划的数据 */
@@ -181,10 +181,10 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
   /** 推给悬浮窗的内容。规则在 Rust 的 float/reading.rs，这里照着算出场景用得到的部分（最多超出一轮） */
   const floatView = (): Api.FloatView => {
     const { floatForm: skin, timerDisplay } = settings;
-    const running = timer !== 'paused';
-    const at = Date.now();
+    const gone = Math.min(Date.now() - EPOCH, pause);
+    const running = timer !== 'paused' && gone < pause;
     const today = entryOn(plans[0], TODAY);
-    const studied = today.studiedSeconds + (running ? (at - EPOCH) / 1000 : 0);
+    const studied = today.studiedSeconds + (timer === 'paused' ? 0 : gone / 1000);
     const target = today.targetMinutes * 60;
     const learned = Math.floor(studied);
     const { display, sign, seconds, dir, over } = readout(timerDisplay, target, learned);
@@ -226,10 +226,10 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
       grip: settings.floatGrip,
       dim: settings.floatDim,
       locked: settings.floatLocked,
-      at,
     };
   };
-  const pushFloat = () => void emit('float-view', floatView());
+  // at 是以前的页面对表用的
+  const pushFloat = () => void emit('float-view', { ...floatView(), at: Date.now() });
 
   const recent = Array.from({ length: 14 }, (_, i) => dateKey(EPOCH - (13 - i) * DAY));
   const summaries: Api.PlanSummary[] = plans.map((item) => ({
@@ -275,6 +275,7 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
     float_ready: () => {
       pushFloat();
       if (timer !== 'paused') setInterval(pushFloat, 1000);
+      if (pause < Infinity) setTimeout(pushFloat, pause);
     },
     fit_float: () => void emit('float-shown'),
     set_float_passthrough: nothing,

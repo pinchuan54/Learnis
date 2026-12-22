@@ -20,8 +20,6 @@ import type { State, Theme } from './model';
 
 export interface Setup {
   theme: Theme;
-  /** 皮肤自己的选项，没给的用皮肤里写的默认值 */
-  options?: State;
   /** 减弱动画：样子直接换，不播过渡，也不一直转 */
   calm?: boolean;
   /** 建好能点的图层时告诉软件，由软件接鼠标和键盘 */
@@ -54,7 +52,7 @@ interface Stage {
 
 const clock = () => performance.now() / 1000;
 
-/** 用法：建好 → update 喂读数、set 改状态 → destroy。元素是 el，整体缩放、摆在哪由软件加在它外面 */
+/** 用法：建好 → update 喂读数、set 改状态 → destroy。换了 theme 要 update 一次。元素是 el，整体缩放、摆在哪由软件加在它外面 */
 export class Player {
   private readonly mount: HTMLElement;
   private readonly stage: Stage;
@@ -75,15 +73,19 @@ export class Player {
       loops: setup.calm ? null : new Set(),
     } as unknown as Stage;
     const defaults = Object.entries(skin.options ?? {}).map(([key, o]) => [key, o.default]);
-    this.state = { open: false, pressed: false, ...Object.fromEntries(defaults), ...setup.options };
+    this.state = { open: false, pressed: false, ...Object.fromEntries(defaults) };
   }
 
   get el() {
     return this.root!.el;
   }
 
-  /** 新的读数：每走一秒、开始、暂停、改了已学时给一次 */
-  update(reading: Reading) {
+  set theme(theme: Theme) {
+    this.stage.setup.theme = theme;
+  }
+
+  /** 新的读数：每走一秒、开始、暂停、改了已学时给一次。more 是顺便要改的状态，见 set */
+  update(reading: Reading, more: State = {}) {
     const { stage, state, tree } = this;
     const { flow } = stage;
     const { running } = reading.state;
@@ -93,7 +95,7 @@ export class Player {
     if (first || jumped) flow.jump(reading.studied, running, now);
     else if (toggled) flow.run(running, now);
     stage.reading = reading;
-    Object.assign(state, model.facts(reading));
+    Object.assign(state, model.facts(reading), more);
     if (first) {
       this.root = new Item(stage, tree, { root: true });
       this.mount.append(this.root.el);

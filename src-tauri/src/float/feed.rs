@@ -10,8 +10,8 @@ use serde_json::json;
 use tauri::{AppHandle, Listener, Manager, Runtime};
 
 use super::content::{Content, Live, Source, View};
-use super::placement::{Placement, Point, Rect};
-use super::stage::{Done, Part, Shape, Stage};
+use super::placement::{Placement, Point, Rect, Size};
+use super::stage::{Done, Part, Stage};
 use super::{PLACEMENT_KEY, web};
 use crate::db::Db;
 use crate::desktop::{self, DATA_CHANGED_EVENT, TIMER_CHANGED_EVENT};
@@ -35,7 +35,7 @@ pub enum Signal {
     Ready,
     Closed,
     /// 画面量了自己多大
-    Fit(Shape),
+    Fit(Size),
     /// 按下、按着移动、松手。`window` 是按下时窗口左上角在哪
     Press {
         part: Part,
@@ -341,11 +341,9 @@ mod tests {
         }]);
         let unmeasured = step(&mut state);
         assert!(unmeasured.view.is_some() && unmeasured.window.is_none());
-        state.take(Signal::Fit(Shape {
-            width: 82.0,
+        state.take(Signal::Fit(Size {
+            width: 89.0,
             height: 32.0,
-            growth: 7.0,
-            scale: 100,
         }));
         let placed = step(&mut state);
         assert!(placed.window.is_some() && placed.appear && placed.view.is_none());

@@ -11,18 +11,6 @@ use crate::domain::settings::FLOAT_SCALE_RANGE;
 /// 大小按 5% 一档
 const SCALE_STEP: f64 = 5.0;
 
-/// 画面量出来的悬浮窗大小（逻辑像素）
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-pub struct Shape {
-    /// 收起时的宽和高
-    pub width: f64,
-    pub height: f64,
-    /// 悬停展开时多出的宽度
-    pub growth: f64,
-    /// 量的时候是多大（百分比）：调大小时先按比例算，不等画面重新量
-    pub scale: i64,
-}
-
 /// 悬浮窗上能按的部件
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,7 +65,8 @@ pub enum Held {
 #[derive(Debug, Default)]
 pub struct Stage {
     placement: Placement,
-    shape: Option<Shape>,
+    /// 悬停展开时多大：大小 100% 时的逻辑像素，画面量出来的
+    shape: Option<Size>,
     hold: Option<Hold>,
     screens: Vec<Screen>,
     /// 窗口所在屏幕的显示缩放
@@ -130,7 +119,7 @@ impl Stage {
     }
 
     /// 画面量了自己多大
-    pub fn fit(&mut self, shape: Shape) {
+    pub fn fit(&mut self, shape: Size) {
         self.shape = Some(shape);
         self.layout();
     }
@@ -254,9 +243,9 @@ impl Stage {
     /// 悬浮窗展开着多大，物理像素
     fn shape_size(&self) -> Size {
         self.shape.map_or(Size::default(), |shape| {
-            let k = self.scale() as f64 / shape.scale as f64 * self.dpr;
+            let k = self.scale() as f64 / 100.0 * self.dpr;
             Size {
-                width: (shape.width + shape.growth) * k,
+                width: shape.width * k,
                 height: shape.height * k,
             }
         })
@@ -287,11 +276,9 @@ mod tests {
         },
         dpr: 1.0,
     };
-    const SHAPE: Shape = Shape {
-        width: 82.0,
+    const SHAPE: Size = Size {
+        width: 89.0,
         height: 32.0,
-        growth: 7.0,
-        scale: 100,
     };
 
     fn point(x: f64, y: f64) -> Point {
@@ -315,7 +302,7 @@ mod tests {
         assert_eq!((window.width, window.height), (129.0, 72.0));
         assert_eq!((window.x, window.y), (1920.0 - 129.0 + 6.0, -4.0));
         assert_eq!(stage.take_window(), None, "没变就不动窗口");
-        // 改大小：先按比例算，不等画面重新量
+        // 改大小：按比例算，画面不用重新量
         stage.follow(200, false);
         let bigger = stage.take_window().unwrap();
         assert_eq!((bigger.width, bigger.height), (222.0, 105.0));
@@ -351,8 +338,8 @@ mod tests {
         let moved = stage.take_window().unwrap();
         assert_eq!(point(moved.x, moved.y), point(start.x - 900.0, 396.0));
         // 拖着的时候内容变宽，位置照样跟着鼠标
-        stage.fit(Shape {
-            width: 100.0,
+        stage.fit(Size {
+            width: 107.0,
             ..SHAPE
         });
         let wider = stage.take_window().unwrap();

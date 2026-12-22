@@ -75,7 +75,7 @@ src/                 前端（React + TypeScript）
   api/               类型化的后端调用、数据查询（TanStack Query）、后台事件与窗口之间的同步
   components/        通用组件（图标）
     ui/              基础控件（按钮、面板、分段控件、开关、小日历、进度环、提示条）
-  features/          功能模块：计划、月历、计时器、日详情、未达标调整、设置、检查更新、悬浮窗
+  features/          功能模块：计划、月历、计时器、日详情、未达标调整、设置、检查更新、进出悬浮窗
   hooks/             通用 React 钩子
   layouts/           页面外壳（顶部导航栏、窗口按钮）
   pages/             各页面（今天 / 某天、月历、计划、设置）
@@ -84,7 +84,7 @@ src/                 前端（React + TypeScript）
   lib/               与界面无关的计算：计时读数、日期、格式等（配单元测试）
   styles/            设计令牌、配色与通用区块样式
 skins/               计时器的皮肤（数据），每个皮肤一个 JSON
-float.html           悬浮窗页面入口（主窗口是 index.html，悬浮窗只加载自己用到的部分）
+float.html           悬浮窗页面，脚本是 src/float.ts：接鼠标，画面由皮肤播放器画，不用 React
 public/              静态文件（渲染前应用外观的脚本）
 prototypes/          交互原型（独立网页，不参与构建）：timer-drag 是计时器拖动调时间的手感原型
 scripts/             发版脚本（生成自动更新用的 latest.json、打本地测试包）、样式检查

@@ -1,0 +1,139 @@
+/*
+ * 悬浮窗页面（float.html）自己的样式：在窗口里怎么对齐、变淡、拖角。计时器长什么样在皮肤里（skins/）。
+ *
+ * 结构：#root 铺满透明窗口，按贴边方向对齐；.content 管出现动画，.zoom 管大小和变淡，.shape 里是皮肤画的。
+ */
+
+/* 悬停时整体放大一点点。贴边时从那一侧往外长，不会超出窗口留出的边距被切掉。
+   中心放在贴着的那个圆角的弧上（边缘只动零点几像素）：放大后的形状一定盖住原来的，
+   鼠标停在边上不会一会儿算进一会儿算出。换贴边方向时慢慢移过去 */
+@property --ox {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+@property --oy {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+#root {
+  /* 圆角的半径由脚本量出来 */
+  --r: 0px;
+  --in: calc(var(--r) * 0.293);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  /* 放投影、悬停放大和按钮展开的空间，和 placement.rs 的 PAD 一致 */
+  padding: 16px 18px 22px;
+  cursor: default;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  transition:
+    --ox 0.34s ease,
+    --oy 0.34s ease;
+}
+#root[data-ax='start'] {
+  --ox: var(--in);
+  justify-content: flex-start;
+}
+#root[data-ax='end'] {
+  --ox: calc(100% - var(--in));
+  justify-content: flex-end;
+}
+#root[data-ay='start'] {
+  --oy: var(--in);
+  align-items: flex-start;
+}
+#root[data-ay='end'] {
+  --oy: calc(100% - var(--in));
+  align-items: flex-end;
+}
+#root[data-held='move'] {
+  cursor: grabbing;
+}
+.zoom {
+  transition: opacity 0.5s ease 1.2s;
+}
+#root:hover .zoom {
+  transition-delay: 0s;
+}
+#root.dim:not(:hover, [data-held='move']) .zoom {
+  opacity: 0.5;
+}
+.shape {
+  display: contents;
+}
+.shape > * {
+  transform-origin: var(--ox) var(--oy);
+}
+
+/* 拖角：参考 iPadOS 台前调度窗口角上的弧形把手。贴着悬浮窗圆角的外沿（同心、隔 2px）画一小段弧，
+   两头渐隐；鼠标停在悬浮窗上才淡淡出现，指到弧上或拖动时变清楚，拖它按比例缩放。
+   放在悬浮窗里面，跟着悬停放大一起动；位置在贴边方向的对角（默认贴右上，拖角在左下），拖的时候贴着的边不动 */
+.grip {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: none;
+  box-sizing: border-box;
+  width: calc(var(--r) + 4px);
+  height: calc(var(--r) + 4px);
+  border: solid #86868b;
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: calc(var(--r) + 4px);
+  -webkit-mask-image: linear-gradient(45deg, transparent 20%, #000 40%, #000 60%, transparent 80%);
+  mask-image: linear-gradient(45deg, transparent 20%, #000 40%, #000 60%, transparent 80%);
+  opacity: 0;
+  pointer-events: none;
+  cursor: nwse-resize;
+  scale: var(--gx, 1) var(--gy, 1);
+  transition: opacity 0.25s ease;
+}
+#root[data-theme='dark'] .grip {
+  border-color: #8e8e93;
+}
+#root[data-ax='end'] .grip {
+  right: auto;
+  left: -4px;
+  --gx: -1;
+}
+#root[data-ay='end'] .grip {
+  bottom: auto;
+  top: -4px;
+  --gy: -1;
+}
+#root[data-ax='end']:not([data-ay='end']) .grip,
+#root[data-ay='end']:not([data-ax='end']) .grip {
+  cursor: nesw-resize;
+}
+.has-grip .grip {
+  display: block;
+}
+.has-grip.open .grip {
+  opacity: 0.4;
+  pointer-events: auto;
+}
+.has-grip .grip:hover,
+[data-held='resize'] .grip {
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root,
+  .zoom,
+  .grip {
+    transition: none;
+  }
+}
