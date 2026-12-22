@@ -1,7 +1,5 @@
-import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { queryClient } from './api/queryClient';
 import { FloatApp } from './features/float/FloatApp';
 import './styles/tokens.css';
 import './styles/palette.css';
@@ -12,8 +10,6 @@ document.addEventListener('contextmenu', (event) => event.preventDefault());
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <FloatApp />
-    </QueryClientProvider>
+    <FloatApp />
   </StrictMode>,
 );

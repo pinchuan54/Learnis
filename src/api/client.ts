@@ -116,7 +116,6 @@ export const api = {
   listPending: () => call<PendingShortfall[]>('list_pending'),
   adjustDay: (request: AdjustRequest) => call<Adjustment>('adjust_day', { request }),
   undoAdjustment: (id: number) => call<void>('undo_adjustment', { id }),
-  resolvePendingAutomatically: () => call<number>('resolve_pending_automatically'),
 
   // 待办
   createTodo: (input: TodoInput) => call<Todo>('create_todo', { input }),
@@ -129,8 +128,14 @@ export const api = {
   enterFloat: () => call<void>('enter_float'),
   /** 悬浮窗开着没有 */
   floatIsOpen: () => call<boolean>('float_is_open'),
-  /** 关掉悬浮窗 */
-  closeFloat: () => call<void>('close_float'),
+  /** 悬浮窗页面加载好了，后端开始推内容 */
+  floatReady: () => call<void>('float_ready'),
+  /** 点了悬浮窗上的开始 / 暂停 */
+  toggleFloatTimer: () => call<void>('toggle_float_timer'),
+  /** 弹出悬浮窗的右键菜单 */
+  showFloatMenu: () => call<void>('show_float_menu'),
+  /** 悬浮窗加大、减小多少（百分比） */
+  zoomFloat: (by: number) => call<void>('zoom_float', { by }),
   /** 悬浮窗点击穿透：鼠标在形状外面时打开 */
   setFloatPassthrough: (on: boolean) => call<void>('set_float_passthrough', { on }),
   /** 回到主窗口（悬浮窗照旧开着） */

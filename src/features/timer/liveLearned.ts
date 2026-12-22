@@ -1,6 +1,5 @@
-import { emitTo, listen } from '@tauri-apps/api/event';
+import { emit } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
-import { FLOAT_READY_EVENT, LIVE_TIMER_EVENT, type LiveTimer } from '../../api/liveTimer';
 import type { TimerDisplay } from '../../api/types';
 import { inTauri } from '../../lib/platform';
 
@@ -10,16 +9,19 @@ export interface LiveLearned {
   seconds: number;
 }
 
+/** 与 Rust 端 float::feed::LIVE_EVENT 一致 */
+const LIVE_TIMER_EVENT = 'live-timer';
+
 let current: LiveLearned | null = null;
-/** 同时发给悬浮窗的读数（带正 / 倒计时和时刻），悬浮窗跟着主窗口实时变 */
-let live: LiveTimer | null = null;
+/** 同时发给后端的读数（Rust 端 float::content::Live）：带正 / 倒计时和时刻，悬浮窗跟着主窗口实时变 */
+let live: (LiveLearned & { display: TimerDisplay; at: number }) | null = null;
 const listeners = new Set<() => void>();
 
 const sendToFloat = () => {
-  if (inTauri) void emitTo('float', LIVE_TIMER_EVENT, live).catch(() => {});
+  if (inTauri) void emit(LIVE_TIMER_EVENT, live).catch(() => {});
 };
-// 悬浮窗刚打开时要一次当前的读数
-if (inTauri) void listen(FLOAT_READY_EVENT, sendToFloat);
+// 页面刚打开，还没有表：清掉上一个页面留下的读数
+sendToFloat();
 
 /** 计时面板每帧调用，离开时传 null；换了计划、跨过整秒或切换正 / 倒计时才通知 */
 export function publishLiveLearned(next: (LiveLearned & { display: TimerDisplay }) | null): void {
