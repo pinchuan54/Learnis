@@ -12,7 +12,7 @@
 //! 页面打开穿透，点击直接落到下面的软件。穿透时页面收不到鼠标，由这里每隔一会儿看一眼鼠标，
 //! 在窗口范围里就把位置发给页面，页面判断回到了形状上再关掉穿透。
 //!
-//! 最上层（#66）：同一个线程隔一会儿看一眼悬浮窗有没有被盖住，盖住了就放回最上层（`topmost.rs`）。
+//! 最上层（#66）：同一个线程隔一会儿看一眼悬浮窗有没有被盖住，盖住了就放回最上层（`platform`）。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
@@ -25,6 +25,7 @@ use tauri::{
 use super::tray;
 use crate::db::Db;
 use crate::domain::{sessions, settings};
+use crate::platform;
 
 pub const LABEL: &str = "float";
 const OPEN_EVENT: &str = "float-open";
@@ -34,7 +35,6 @@ const CURSOR_POLL: Duration = Duration::from_millis(16);
 /// 非穿透状态下检查窗口层级的间隔（约 0.1 秒）
 const TOPMOST_POLL: Duration = Duration::from_millis(96);
 /// 穿透状态下每看这么多次鼠标，检查一次有没有被盖住（约 0.1 秒）
-#[cfg(target_os = "windows")]
 const TOPMOST_EVERY: u32 = 6;
 
 /// 穿透开着
@@ -89,33 +89,23 @@ fn watch<R: Runtime>(window: WebviewWindow<R>) {
     let generation = GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
     PASSTHROUGH.store(false, Ordering::Relaxed);
     thread::spawn(move || {
-        let mut last = None;
-        #[cfg(target_os = "windows")]
-        let (hwnd, mut tick) = (window.hwnd().ok(), 0u32);
+        let Some(handle) = platform::float_handle(&window) else {
+            return;
+        };
+        let (mut last, mut tick) = (None, 0u32);
         while GENERATION.load(Ordering::Relaxed) == generation && is_open(window.app_handle()) {
             if !PASSTHROUGH.load(Ordering::Relaxed) {
-                last = None;
+                (last, tick) = (None, 0);
                 thread::sleep(TOPMOST_POLL);
-                #[cfg(target_os = "windows")]
-                if let Some(hwnd) = hwnd {
-                    tick = 0;
-                    super::topmost::keep(hwnd);
-                }
+                handle.keep_topmost();
                 continue;
             }
             thread::sleep(CURSOR_POLL);
-            #[cfg(target_os = "windows")]
-            if let Some(hwnd) = hwnd {
-                tick = (tick + 1) % TOPMOST_EVERY;
-                if tick == 0 {
-                    super::topmost::keep(hwnd);
-                }
+            tick = (tick + 1) % TOPMOST_EVERY;
+            if tick == 0 {
+                handle.keep_topmost();
             }
-            #[cfg(target_os = "windows")]
-            let hit = hwnd.and_then(cursor_in_window_win);
-            #[cfg(not(target_os = "windows"))]
-            let hit = cursor_in_window(&window);
-            let Some((at, inside)) = hit else {
+            let Some((at, inside)) = handle.cursor() else {
                 continue;
             };
             if inside && last != Some(at) {
@@ -124,44 +114,6 @@ fn watch<R: Runtime>(window: WebviewWindow<R>) {
             last = Some(at);
         }
     });
-}
-
-/// 读取鼠标相对悬浮窗左上角的物理坐标及是否落在窗口矩形内。
-/// Windows 上直接在后台线程调 Win32 接口，避免穿透期间每秒近 200 次往返主线程。
-#[cfg(target_os = "windows")]
-fn cursor_in_window_win(hwnd: windows::Win32::Foundation::HWND) -> Option<((f64, f64), bool)> {
-    use windows::Win32::Foundation::{POINT, RECT};
-    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
-
-    let mut cursor = POINT::default();
-    let mut rect = RECT::default();
-    // SAFETY：只读取当前鼠标和窗口矩形，指针指向本函数栈上的局部变量
-    unsafe {
-        GetCursorPos(&mut cursor).ok()?;
-        GetWindowRect(hwnd, &mut rect).ok()?;
-    }
-    let width = f64::from((rect.right - rect.left).max(0));
-    let height = f64::from((rect.bottom - rect.top).max(0));
-    let at = (
-        f64::from(cursor.x - rect.left),
-        f64::from(cursor.y - rect.top),
-    );
-    let inside = (0.0..width).contains(&at.0) && (0.0..height).contains(&at.1);
-    Some((at, inside))
-}
-
-#[cfg(not(target_os = "windows"))]
-fn cursor_in_window<R: Runtime>(window: &WebviewWindow<R>) -> Option<((f64, f64), bool)> {
-    let cursor = window.cursor_position().ok()?;
-    let origin = window.inner_position().ok()?;
-    let size = window.inner_size().ok()?;
-    let at = (
-        cursor.x - f64::from(origin.x),
-        cursor.y - f64::from(origin.y),
-    );
-    let inside = (0.0..f64::from(size.width)).contains(&at.0)
-        && (0.0..f64::from(size.height)).contains(&at.1);
-    Some((at, inside))
 }
 
 /// 托盘的勾、主窗口顶栏的按钮跟着悬浮窗开关

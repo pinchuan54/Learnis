@@ -3,12 +3,9 @@
 pub mod away;
 pub mod float;
 pub mod hotkey;
-mod idle;
 pub mod material;
 pub mod reminder;
 pub mod startup;
-#[cfg(target_os = "windows")]
-mod topmost;
 mod tray;
 pub mod updater;
 mod watcher;
@@ -21,6 +18,7 @@ use tauri_plugin_notification::NotificationExt;
 use crate::db::Db;
 use crate::domain::{Ctx, plans, sessions, settings};
 use crate::error::AppResult;
+use crate::platform::{self, Reply};
 
 /// 计时状态在界面之外发生变化（托盘、快捷键、通知里的按钮、离开时自动暂停）时通知前端刷新
 pub const TIMER_CHANGED_EVENT: &str = "timer-changed";
@@ -119,83 +117,15 @@ fn alert<R: Runtime>(
     {
         let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
     }
-    notify_with_actions(app, title, body, actions, respond);
-}
-
-/// Windows：带提示音、停留在屏幕上直到处理、带按钮的通知。
-/// 通知插件不支持这些选项，所以直接使用它底层的 notify-rust。
-#[cfg(windows)]
-fn notify_with_actions<R: Runtime>(
-    app: &AppHandle<R>,
-    title: &str,
-    body: &str,
-    actions: &[(&str, &str)],
-    respond: impl Fn(&AppHandle<R>, Option<&str>) + Send + 'static,
-) {
-    use notify_rust::{Notification, NotificationResponse, Timeout, Urgency};
-
-    let mut toast = Notification::new();
-    toast
-        .summary(title)
-        .body(body)
-        .sound_name("Reminder")
-        // 长时间显示；Critical 对应 Windows 的提醒场景，停留在屏幕上直到用户处理
-        .timeout(Timeout::Never)
-        .urgency(Urgency::Critical);
-    for (id, label) in actions {
-        toast.action(id, label);
+    let handle = app.clone();
+    let sent = platform::notify_with_actions(app, title, body, actions, move |reply| match reply {
+        Reply::Action(action) => respond(&handle, Some(action)),
+        Reply::Open => show_main_window(&handle),
+        Reply::Dismissed => respond(&handle, None),
+    });
+    if !sent {
+        notify(app, title, &format!("{body}。打开 Learnis 选择"));
     }
-    if let Some(app_id) = installed_app_id(app) {
-        toast.app_id(&app_id);
-    }
-
-    let handle = match toast.show() {
-        Ok(handle) => handle,
-        Err(err) => {
-            // 界面里的卡片和任务栏闪烁仍然有效
-            eprintln!("发送系统通知失败：{err}");
-            return;
-        }
-    };
-    let app = app.clone();
-    let spawned = std::thread::Builder::new()
-        .name("alert".into())
-        .spawn(move || {
-            let _ = handle.wait_for_response(|response: &NotificationResponse| match response {
-                NotificationResponse::Action(action) => respond(&app, Some(action)),
-                NotificationResponse::Default => show_main_window(&app),
-                _ => respond(&app, None),
-            });
-        });
-    if let Err(err) = spawned {
-        eprintln!("等待系统通知的响应失败：{err}");
-    }
-}
-
-/// 安装版用应用标识显示通知（安装程序已在开始菜单快捷方式里登记）；
-/// 开发构建没有登记，返回 `None`，由 notify-rust 借用 PowerShell 的标识。与通知插件的做法一致。
-#[cfg(windows)]
-fn installed_app_id<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
-    use std::path::Path;
-
-    let exe = tauri::utils::platform::current_exe().ok()?;
-    let dir = exe.parent()?;
-    let dev_build = ["debug", "release"]
-        .iter()
-        .any(|profile| dir.ends_with(Path::new("target").join(profile)));
-    (!dev_build).then(|| app.config().identifier.clone())
-}
-
-/// 其他平台：普通系统通知，在界面里选择
-#[cfg(not(windows))]
-fn notify_with_actions<R: Runtime>(
-    app: &AppHandle<R>,
-    title: &str,
-    body: &str,
-    _actions: &[(&str, &str)],
-    _respond: impl Fn(&AppHandle<R>, Option<&str>) + Send + 'static,
-) {
-    notify(app, title, &format!("{body}。打开 Learnis 选择"));
 }
 
 /// 通知前端刷新，并立即刷新托盘

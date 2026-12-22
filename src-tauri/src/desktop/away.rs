@@ -12,12 +12,13 @@ use chrono::Utc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use super::emit_timer_changed;
 use super::watcher::{format_minutes, format_moment};
-use super::{emit_timer_changed, idle};
 use crate::db::Db;
 use crate::domain::model::Session;
 use crate::domain::{Ctx, sessions, settings};
 use crate::error::AppResult;
+use crate::platform;
 
 /// 离开卡片出现或被处理后通知前端刷新
 pub const AWAY_EVENT: &str = "away";
@@ -119,7 +120,7 @@ pub fn check<R: Runtime>(app: &AppHandle<R>) {
         let _ = app.emit(AWAY_EVENT, ());
     }
     let now = Utc::now().timestamp_millis();
-    let Some(last_input) = idle::last_input_at(now) else {
+    let Some(last_input) = platform::last_input_at(now) else {
         return;
     };
     let pending = PENDING.lock().ok().and_then(|guard| guard.clone());
@@ -132,7 +133,7 @@ pub fn check<R: Runtime>(app: &AppHandle<R>) {
         limit_ms,
         now,
         last_input,
-        idle::locked,
+        platform::locked,
     ) {
         Step::None => {}
         Step::Leave(at) => {
