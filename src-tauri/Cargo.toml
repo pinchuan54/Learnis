@@ -39,17 +39,33 @@ open = "5.4.5"
 # 通知插件底层就是它（版本跟随插件），插件本身不支持这些选项
 [target.'cfg(windows)'.dependencies]
 notify-rust = { version = "4.19.0", default-features = false }
-# 查看和调整窗口层级，让悬浮窗一直在最上层；读取上次键鼠操作的时间和锁屏状态（离开时自动暂停）。
-# 版本跟随 tauri
+# 直接调系统接口：原生悬浮窗的窗口、文字和合成画面，窗口层级，读取上次键鼠操作的时间和锁屏状态
+# （离开时自动暂停）。版本跟随 tauri
 windows = { version = "0.62.2", features = [
-  "Win32_Foundation",
+  "Foundation_Numerics",
+  "Graphics_DirectX",
+  "System",
+  "UI_Composition_Desktop",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_DirectWrite",
   "Win32_Graphics_Dwm",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Registry",
   "Win32_System_StationsAndDesktops",
   "Win32_System_SystemInformation",
+  "Win32_System_SystemServices",
+  "Win32_System_WinRT_Composition",
   "Win32_UI_Controls",
+  "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }
+# `implement` 宏生成的代码直接引用它
+windows-core = "0.62.2"
+windows-numerics = "0.3.1"
 
 # 仅桌面端：全局快捷键、单实例、检查更新、开机自启
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

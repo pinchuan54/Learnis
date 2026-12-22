@@ -18,6 +18,7 @@ mod error;
 #[cfg(desktop)]
 mod float;
 mod platform;
+mod skin;
 mod time;
 
 use tauri::Manager;

@@ -2,10 +2,9 @@
 //!
 //! 读数规则和主窗口的 `src/lib/readout.ts` 是同一套，两边的测试读同一张表 `src/lib/readout.cases.json`。
 
-use serde::Serialize;
-
 use super::colors;
 use crate::domain::settings::TimerDisplay;
+use crate::skin::{Colors, Flags, Reading, Texts};
 
 /// 学过目标后最多加深到第几轮
 const DEEPEST: i64 = 3;
@@ -13,56 +12,6 @@ const DEEPEST: i64 = 3;
 const STEPS: f64 = 400.0;
 /// 刚开始和快到头时至少留这么一丝：小圆表的弧线两头是圆的，再短也看得见一个点
 const SLIVER: f64 = 1e-4;
-
-/// 每走一秒交给播放器一份，字段和 `skins/` 的格式说明一致
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Reading {
-    pub texts: Texts,
-    /// 今天已学多少秒，一直在变大
-    pub studied: f64,
-    /// 表上的秒数，和它在变大（1）还是变小（-1）
-    pub seconds: f64,
-    pub dir: i8,
-    /// 今天的进度，0 ~ 1，一格一格走
-    pub progress: f64,
-    pub state: State,
-    pub colors: Colors,
-}
-
-/// 表上的字。空的不显示，也不占地方
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Texts {
-    /// 整段时间：不到 1 小时是「分:秒」，之后是「时:分:秒」，多学的前面带「+」
-    pub clock: String,
-    /// 时:分，不到 1 小时也带「0:」
-    pub hm: String,
-    pub h: String,
-    pub mm: String,
-    pub ss: String,
-    pub sign: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct State {
-    pub running: bool,
-    /// 学过今天的目标了
-    pub over: bool,
-    /// 进度亮的是还剩的那一段（倒计时），不是走过的
-    pub drain: bool,
-    /// 进度下面垫着整条的上一轮
-    pub under: bool,
-    /// 没学满是 0，学过目标后是第几轮
-    pub level: u8,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Colors {
-    pub plan: &'static str,
-    /// 当前强调色：没学满是计划色，之后一轮比一轮深
-    pub accent: &'static str,
-    /// 垫在下面的上一轮的颜色
-    pub under: &'static str,
-}
 
 /// 表上显示什么
 #[derive(Debug, PartialEq)]
@@ -181,7 +130,7 @@ impl Reading {
             seconds: shown.seconds as f64 + f64::from(shown.dir) * learned.fract(),
             dir: shown.dir,
             progress: stepped(line.at),
-            state: State {
+            state: Flags {
                 running,
                 over: shown.over,
                 drain: line.drain,
@@ -189,9 +138,9 @@ impl Reading {
                 level: line.level,
             },
             colors: Colors {
-                plan: color(0),
-                accent: color(line.level),
-                under: color(line.under.unwrap_or(0)),
+                plan: color(0).into(),
+                accent: color(line.level).into(),
+                under: color(line.under.unwrap_or(0)).into(),
             },
         }
     }

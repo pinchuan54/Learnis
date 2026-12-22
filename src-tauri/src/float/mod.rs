@@ -6,12 +6,15 @@
 //! - 开关时发 `float-open` 事件（true / false），主窗口顶栏的按钮据此高亮。
 //!
 //! 一个线程（`feed`）管着它的全部状态：显示什么（`content`、`reading`）、窗口在哪多大（`stage`、`placement`）。
-//! 画面（`web`）只做三件事：把推来的内容画出来，把窗口摆到指定的地方，报告按在哪、自己多大。
+//! 画面只做三件事：把推来的内容画出来，把窗口摆到指定的地方，报告按在哪、自己多大。
+//! 有原生的（`native`）和网页的（`web`）两种，由 `face` 选。
 
 mod colors;
 mod content;
+mod face;
 mod feed;
 mod menu;
+mod native;
 mod placement;
 mod reading;
 mod stage;
@@ -26,23 +29,21 @@ use crate::domain::sessions;
 use crate::domain::settings::{self, Settings};
 use crate::error::AppResult;
 use feed::Signal;
+pub use face::{is_open, show_menu};
 pub use placement::{Placement, Point, Size};
 pub use stage::Part;
 pub use web::{drag, press, release, set_passthrough};
 
-pub const LABEL: &str = "float";
+const LABEL: &str = "float";
 const OPEN_EVENT: &str = "float-open";
 /// 位置存在设置表里，用自己的键
 const PLACEMENT_KEY: &str = "float-placement";
 
 /// 程序启动时调用一次
 pub fn setup<R: Runtime>(app: &AppHandle<R>) {
+    face::setup(app);
     feed::setup(app);
-    app.on_menu_event(|app, event| menu::on_event(app, &event));
-}
-
-pub fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
-    app.get_webview_window(LABEL).is_some()
+    app.on_menu_event(|app, event| menu::pick(app, event.id().as_ref()));
 }
 
 /// 打开悬浮窗（已经开着就不动）
@@ -50,7 +51,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) {
     if is_open(app) {
         return;
     }
-    match web::open(app) {
+    match face::open(app) {
         Ok(()) => changed(app, true),
         Err(err) => eprintln!("打开悬浮窗失败：{err}"),
     }
@@ -86,14 +87,6 @@ pub fn toggle_timer<R: Runtime>(app: &AppHandle<R>) {
     desktop::switch_timer(app, true);
 }
 
-/// 弹出右键菜单，选完或关掉才返回
-pub fn show_menu<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
-    match app.get_webview_window(LABEL) {
-        Some(window) => menu::show(app, &window),
-        None => Ok(()),
-    }
-}
-
 /// 调大小：加减 `by`（百分比）
 pub fn zoom<R: Runtime>(app: &AppHandle<R>, by: i64) {
     save(
@@ -123,8 +116,7 @@ fn changed<R: Runtime>(app: &AppHandle<R>, open: bool) {
 
 /// 关掉悬浮窗并释放它占的内存
 pub fn close<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window(LABEL) {
-        let _ = window.destroy();
+    if face::close(app) {
         feed::send(app, Signal::Closed);
         changed(app, false);
     }

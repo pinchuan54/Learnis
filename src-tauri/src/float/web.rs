@@ -15,11 +15,10 @@ use tauri::{
     WindowEvent,
 };
 
-use super::content::View;
-use super::feed::{self, Signal};
-use super::placement::{Point, Rect, Screen};
+use super::LABEL;
+use super::feed::{self, Signal, Step};
+use super::placement::Point;
 use super::stage::Part;
-use super::{LABEL, is_open};
 use crate::platform;
 
 const VIEW_EVENT: &str = "float-view";
@@ -74,43 +73,25 @@ fn follow_system<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
     });
 }
 
-pub fn draw<R: Runtime>(app: &AppHandle<R>, view: &View) {
-    let _ = app.emit_to(LABEL, VIEW_EVENT, view);
-}
-
-pub fn put<R: Runtime>(app: &AppHandle<R>, window: Rect) {
-    if let Some(found) = app.get_webview_window(LABEL) {
+pub fn apply<R: Runtime>(app: &AppHandle<R>, step: &Step) {
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return;
+    };
+    if let Some(to) = step.window {
         let whole = |value: f64| value as i32;
         platform::place_window(
-            &found,
-            (whole(window.x), whole(window.y)),
-            (whole(window.width), whole(window.height)),
+            &window,
+            (whole(to.x), whole(to.y)),
+            (whole(to.width), whole(to.height)),
         );
     }
-}
-
-pub fn show<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window(LABEL) {
+    if step.appear {
         let _ = window.show();
         let _ = window.emit_to(LABEL, SHOWN_EVENT, ());
     }
-}
-
-pub fn screens<R: Runtime>(app: &AppHandle<R>) -> Vec<Screen> {
-    let monitors = app.available_monitors().unwrap_or_default();
-    let screen = |monitor: &tauri::Monitor| {
-        let area = monitor.work_area();
-        Screen {
-            area: Rect {
-                x: f64::from(area.position.x),
-                y: f64::from(area.position.y),
-                width: f64::from(area.size.width),
-                height: f64::from(area.size.height),
-            },
-            dpr: monitor.scale_factor(),
-        }
-    };
-    monitors.iter().map(screen).collect()
+    if let Some(view) = &step.view {
+        let _ = window.emit_to(LABEL, VIEW_EVENT, view);
+    }
 }
 
 fn cursor<R: Runtime>(app: &AppHandle<R>) -> Option<Point> {
@@ -174,7 +155,8 @@ fn watch<R: Runtime>(window: WebviewWindow<R>) {
             return;
         };
         let (mut last, mut tick) = (None, 0u32);
-        while GENERATION.load(Ordering::Relaxed) == generation && is_open(window.app_handle()) {
+        let open = || window.app_handle().get_webview_window(LABEL).is_some();
+        while GENERATION.load(Ordering::Relaxed) == generation && open() {
             if !PASSTHROUGH.load(Ordering::Relaxed) {
                 (last, tick) = (None, 0);
                 thread::sleep(TOPMOST_POLL);

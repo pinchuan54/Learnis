@@ -4,7 +4,7 @@
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::reading::Reading;
+use crate::skin::Reading;
 use super::stage::Pose;
 use crate::domain::settings::{self, FloatFlow, FloatForm, FloatSkin, Settings, TimerDisplay};
 use crate::domain::{Ctx, overview, plans};
@@ -114,6 +114,25 @@ pub struct Options {
     pub today: bool,
     /// 开始 / 暂停按钮一直显示
     pub pin: bool,
+}
+
+impl Options {
+    /// 名字和值，和推给网页的一样
+    pub fn each(&self) -> [(&'static str, String); 3] {
+        [
+            ("flow", name(self.flow)),
+            ("today", self.today.to_string()),
+            ("pin", self.pin.to_string()),
+        ]
+    }
+}
+
+/// 枚举在设置里存成什么
+pub fn name(value: impl Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(name)) => name,
+        _ => String::new(),
+    }
 }
 
 /// 推给画面的一份：这一刻的读数和样子

@@ -1,9 +1,13 @@
 //! Windows 以外的平台：能用窗口库做到的照做，做不到的给出替代。
 
+use std::rc::Rc;
+
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 
-use super::{CursorAt, Reply};
+use super::{Cursor, CursorAt, Fallible, FloatEvent, Glance, MenuItem, Reply};
 use crate::domain::settings::WindowMaterial;
+use crate::skin::Fonts;
+use crate::skin::draw::{Piece, Round};
 
 /// 读不到最后一次键鼠操作的时间，离开检测不工作
 pub fn last_input_at(_now_ms: i64) -> Option<i64> {
@@ -86,4 +90,74 @@ impl<R: Runtime> FloatHandle<R> {
             && (0.0..f64::from(size.height)).contains(&at.1);
         Some((at, inside))
     }
+}
+
+/// 还没有原生的悬浮窗，一律用网页的
+pub enum FloatWindow {}
+
+impl FloatWindow {
+    pub fn new() -> Fallible<Self> {
+        Err("这个平台还没有原生的悬浮窗".into())
+    }
+    pub fn renew(&mut self) -> Fallible<()> {
+        match *self {}
+    }
+    pub fn fonts(&self) -> Rc<dyn Fonts> {
+        match *self {}
+    }
+    pub fn waker(&self) -> Waker {
+        match *self {}
+    }
+    pub fn now(&self) -> f64 {
+        match *self {}
+    }
+    pub fn dpr(&self) -> f64 {
+        match *self {}
+    }
+    pub fn at(&self) -> (f64, f64) {
+        match *self {}
+    }
+    pub fn size(&self) -> (f64, f64) {
+        match *self {}
+    }
+    pub fn wait(&mut self, _until: f64) -> Vec<FloatEvent> {
+        match *self {}
+    }
+    pub fn put(&mut self, _at: (i32, i32), _size: (i32, i32)) {
+        match *self {}
+    }
+    pub fn show(&self) {
+        match *self {}
+    }
+    pub fn touchable(&mut self, _body: &Round, _corner: &[[f32; 2]]) {
+        match *self {}
+    }
+    pub fn draw(&mut self, _pieces: Vec<Piece>, _glance: Glance, _now: f64) -> Fallible<()> {
+        match *self {}
+    }
+    pub fn cursor(&self, _cursor: Cursor) {
+        match *self {}
+    }
+}
+
+pub struct Waker;
+
+impl Waker {
+    pub fn wake(&self) {}
+}
+
+pub fn mouse() -> Option<(f64, f64)> {
+    None
+}
+
+pub fn dark() -> bool {
+    false
+}
+
+pub fn calm() -> bool {
+    false
+}
+
+pub fn popup_menu(_items: &[MenuItem]) -> Option<String> {
+    None
 }
