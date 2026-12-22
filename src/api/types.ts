@@ -296,6 +296,26 @@ export interface Reading {
   colors: Record<'plan' | 'accent' | 'under', string>;
 }
 
+/** 主窗口停在哪：关到托盘时交给后端，再打开时还回来 */
+export interface LeftPage {
+  /** 哪一页，如 `#/today` */
+  hash: string;
+  kept: Record<string, unknown>;
+}
+
+export type FloatEdge = 'start' | 'end';
+
+/** 悬浮窗上能按的部件 */
+export type FloatPart = 'toggle' | 'grip' | 'body';
+
+/** 量出来的悬浮窗大小：收起时的宽高、展开时多出的宽度（逻辑像素），和量的时候是多大（百分比） */
+export interface FloatShape {
+  width: number;
+  height: number;
+  growth: number;
+  scale: number;
+}
+
 /** 后端推给悬浮窗页面的一份内容（Rust 端 float::content::View） */
 export interface FloatView {
   reading: Reading;
@@ -308,6 +328,11 @@ export interface FloatView {
     pin: boolean;
   };
   dark: boolean;
+  /** 横竖各贴着屏幕哪一头（左、上是 start），没贴边是 null；窗口里靠那边对齐 */
+  ax: FloatEdge | null;
+  ay: FloatEdge | null;
+  /** 正在拖动、拖角缩放 */
+  held: 'move' | 'resize' | null;
   /** 大小，百分比 */
   scale: number;
   grip: boolean;

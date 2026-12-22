@@ -1,6 +1,7 @@
 //! 应用设置：整体以 JSON 保存，新增字段有默认值，旧数据可以直接读取。
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -112,7 +113,7 @@ pub struct Settings {
     pub timer_display: TimerDisplay,
     /// 开始 / 暂停计时的全局快捷键
     pub toggle_hotkey: String,
-    /// 关闭窗口时缩到托盘（否则直接退出）
+    /// 关闭窗口时缩到托盘：计时中按 `float_auto` 换成悬浮窗。关着时也不退出，只是不出现悬浮窗
     pub close_to_tray: bool,
     /// 静默启动：开机自启时不显示窗口，只在托盘运行
     pub silent_start: bool,
@@ -220,18 +221,29 @@ impl Settings {
     }
 }
 
+/// 按键读一份存着的内容，设置和其他要记住的状态（如悬浮窗的位置）各用各的键；没存过或内容损坏时为空
+pub fn load<T: DeserializeOwned>(conn: &Connection, key: &str) -> AppResult<Option<T>> {
+    let stored: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(stored.and_then(|json| serde_json::from_str(&json).ok()))
+}
+
+pub fn save<T: Serialize>(conn: &Connection, key: &str, value: &T) -> AppResult<()> {
+    let json = serde_json::to_string(value).map_err(|err| AppError::Internal(err.to_string()))?;
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![key, json],
+    )?;
+    Ok(())
+}
+
 /// 读取设置；尚未保存过或内容损坏时返回默认值
 pub fn get(conn: &Connection) -> AppResult<Settings> {
-    let stored: Option<String> = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = ?1",
-            [SETTINGS_KEY],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(stored
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default())
+    Ok(load(conn, SETTINGS_KEY)?.unwrap_or_default())
 }
 
 /// 按字段合并更新：`patch` 中出现的字段覆盖原值
@@ -253,14 +265,7 @@ pub fn update(conn: &Connection, patch: &Value) -> AppResult<Settings> {
     let settings: Settings = serde_json::from_value(merged)
         .map_err(|err| AppError::invalid(format!("设置值不正确：{err}")))?;
     settings.validate()?;
-
-    let json =
-        serde_json::to_string(&settings).map_err(|err| AppError::Internal(err.to_string()))?;
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, ?2)
-         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![SETTINGS_KEY, json],
-    )?;
+    save(conn, SETTINGS_KEY, &settings)?;
     Ok(settings)
 }
 

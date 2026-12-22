@@ -33,39 +33,18 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            desktop::show_main_window(app);
+            desktop::main_window::show(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // 检查更新、开机自启都只由后端命令调用，前端不直接使用插件，所以不需要额外权限
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(desktop::startup::plugin())
-        // 主窗口：设置为「关闭到托盘」时关闭只是隐藏；关到托盘或最小化时按设置打开悬浮窗
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 applog::write(&format!("窗口 {} 已销毁", window.label()));
-                if window.label() == "main" {
-                    desktop::reset_main_visibility();
-                }
             }
-            if window.label() != "main" {
-                return;
-            }
-            let app = window.app_handle();
-            match event {
-                tauri::WindowEvent::CloseRequested { api, .. } if desktop::close_to_tray(app) => {
-                    api.prevent_close();
-                    desktop::hide_main_window(app);
-                    float::main_window_left(app);
-                }
-                tauri::WindowEvent::Resized(_) => {
-                    let minimized = window.is_minimized().unwrap_or(false);
-                    let visible = window.is_visible().unwrap_or(false) && !minimized;
-                    desktop::notify_main_visibility(app, visible);
-                    if minimized {
-                        float::main_window_left(app);
-                    }
-                }
-                _ => {}
+            if window.label() == "main" {
+                desktop::main_window::on_event(window, event);
             }
         });
 
@@ -130,6 +109,16 @@ pub fn run() {
             #[cfg(desktop)]
             commands::float_ready,
             #[cfg(desktop)]
+            commands::fit_float,
+            #[cfg(desktop)]
+            commands::press_float,
+            #[cfg(desktop)]
+            commands::drag_float,
+            #[cfg(desktop)]
+            commands::release_float,
+            #[cfg(desktop)]
+            commands::import_float_placement,
+            #[cfg(desktop)]
             commands::toggle_float_timer,
             #[cfg(desktop)]
             commands::show_float_menu,
@@ -141,6 +130,10 @@ pub fn run() {
             commands::set_float_passthrough,
             #[cfg(desktop)]
             commands::open_main_window,
+            #[cfg(desktop)]
+            commands::main_window_ready,
+            #[cfg(desktop)]
+            commands::leave_main_window,
             #[cfg(desktop)]
             commands::sync_window_material,
         ])
@@ -158,6 +151,9 @@ pub fn run() {
             tauri::RunEvent::ExitRequested {
                 code: Some(code), ..
             } => applog::write(&format!("退出（{code}）")),
+            // 点程序坞里的图标
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => desktop::main_window::show(_app),
             _ => {}
         });
 }

@@ -1,48 +1,41 @@
 import {
   type CSSProperties,
   type MouseEvent,
-  type PointerEvent,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import { api } from '../../api/client';
-import type { FloatView } from '../../api/types';
-import { GROWTH, resizeRatio } from './geometry';
+import type { FloatForm, FloatView } from '../../api/types';
 import { DialTicks, FlipCard, PlayPause, Rolling } from './parts';
 import { arcStyle, liquidShift } from './progress';
+import { useFit } from './useFit';
 import { useFloatView } from './useFloatView';
 import { useFlowSync } from './useFlowSync';
 import { usePassthrough } from './usePassthrough';
-import { usePlacement } from './usePlacement';
+import { usePress } from './usePress';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SPRING = 'cubic-bezier(0.32, 1.28, 0.5, 1)';
-
-/** 大小按 5% 一档，限制在 80% ~ 200% */
-const clampScale = (value: number) => Math.round(Math.min(200, Math.max(80, value)) / 5) * 5;
+/** 悬停展开按钮时多出来的宽度（和 float.css 一致） */
+const GROWTH: Record<FloatForm, number> = { minimal: 7, flip: 27, dial: 0 };
 
 /** 悬浮窗页面：显示什么由后端算好推过来，这里只管画。第一份到了才渲染，第一次出现就是最终的样子 */
 export function FloatApp() {
-  const view = useFloatView();
-  return view && <FloatWidget view={view} />;
+  const { view, shown } = useFloatView();
+  return view && <FloatWidget view={view} shown={shown} />;
 }
 
-function FloatWidget({ view }: { view: FloatView }) {
+function FloatWidget({ view, shown }: { view: FloatView; shown: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const shape = useRef<HTMLDivElement>(null);
 
-  const { reading, skin: form, options } = view;
+  const { reading, skin: form, options, scale } = view;
   const { texts, dir, progress, state } = reading;
   const { running, level } = state;
   const studied = Math.floor(reading.studied);
-
-  // 拖角时先按拖到的大小显示，松手才保存；后端给出新的大小后就用后端的
-  const [preview, setPreview] = useState<{ from: number; to: number; held: boolean } | null>(null);
-  if (preview && !preview.held && preview.from !== view.scale) setPreview(null);
-  const scale = preview?.to ?? view.scale;
-  const growth = options.pin ? 0 : GROWTH[form] * (scale / 100);
 
   // 悬停意图：鼠标停 0.12 秒才展开，单纯掠过不触发；离开悬浮窗本身的形状（含拖角那一圈弧）才收回
   const [open, setOpen] = useState(false);
@@ -69,17 +62,14 @@ function FloatWidget({ view }: { view: FloatView }) {
     appear.current = animation ?? null;
     return () => animation?.cancel();
   }, []);
-  const onShown = () => {
+  useEffect(() => {
     // 等窗口真正画出来再播
-    requestAnimationFrame(() => requestAnimationFrame(() => appear.current?.play()));
-  };
-  const { placement, dragging, onPointerDown } = usePlacement(content, {
-    growth,
-    scale,
-    open,
-    locked: view.locked,
-    onShown,
-  });
+    if (shown) requestAnimationFrame(() => requestAnimationFrame(() => appear.current?.play()));
+  }, [shown]);
+
+  const growth = options.pin ? 0 : GROWTH[form] * (scale / 100);
+  useFit(content, { growth, scale, open });
+  const onPointerDown = usePress(shape, view.held);
   usePassthrough();
 
   const base = { seconds: reading.studied, at: view.at, running };
@@ -115,27 +105,6 @@ function FloatWidget({ view }: { view: FloatView }) {
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  // 拖角：在贴边方向的对角，按住往外拉按比例缩放，贴着的边不动；松手保存
-  const resize = useRef<{ sx: number; sy: number; s0: number; box: DOMRect } | null>(null);
-  const onGripDown = (event: PointerEvent<HTMLSpanElement>) => {
-    event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const box = content.current!.getBoundingClientRect();
-    resize.current = { sx: event.screenX, sy: event.screenY, s0: scale, box };
-  };
-  const onGripMove = (event: PointerEvent<HTMLSpanElement>) => {
-    const r = resize.current;
-    if (!r) return;
-    const ratio = resizeRatio(event.screenX - r.sx, event.screenY - r.sy, r.box, placement);
-    setPreview({ from: view.scale, to: clampScale(r.s0 * ratio), held: true });
-  };
-  const onGripUp = () => {
-    if (!resize.current) return;
-    resize.current = null;
-    setPreview((last) => last && { ...last, held: false });
-    if (scale !== view.scale) void api.zoomFloat(scale - view.scale);
-  };
-
   const onContextMenu = (event: MouseEvent) => {
     event.preventDefault();
     void api.showFloatMenu();
@@ -160,11 +129,14 @@ function FloatWidget({ view }: { view: FloatView }) {
     view.dim && 'dim',
     view.locked && 'locked',
     view.grip && 'has-grip',
-    dragging && 'dragging',
-    preview?.held && 'resizing',
+    view.held === 'move' && 'dragging',
+    view.held === 'resize' && 'resizing',
   ];
   const label = running ? '暂停计时' : '开始计时';
-  const onToggle = () => void api.toggleFloatTimer();
+  // 鼠标点的由后端按按下和松手判断；读屏软件等直接触发的点击没有按下的过程（detail 是 0）
+  const onToggle = (event: MouseEvent) => {
+    if (event.detail === 0) void api.toggleFloatTimer();
+  };
   const shift = liquidShift(progress, state.drain);
   const toggleButton = (className: string) => (
     <button type="button" className={`tg ${className}`} aria-label={label} onClick={onToggle}>
@@ -178,8 +150,8 @@ function FloatWidget({ view }: { view: FloatView }) {
       data-form={form}
       data-flow={options.flow}
       data-skin={theme}
-      data-ax={placement.ax ?? 'center'}
-      data-ay={placement.ay ?? 'center'}
+      data-ax={view.ax ?? 'center'}
+      data-ay={view.ay ?? 'center'}
       data-lv={level}
       // 垫着的是哪一轮：-1 是学满目标的计划色
       data-under={state.under ? (level > 1 ? level - 1 : -1) : 0}
@@ -189,6 +161,7 @@ function FloatWidget({ view }: { view: FloatView }) {
       <div ref={content} className="fa">
         <div className="fz" style={{ zoom: scale / 100 }}>
           <div
+            ref={shape}
             className={`w w-${form === 'minimal' ? 'b' : form === 'flip' ? 'd' : 'c'}`}
             onPointerEnter={enter}
             onPointerLeave={leave}
@@ -255,14 +228,7 @@ function FloatWidget({ view }: { view: FloatView }) {
                 {toggleButton('btn-c')}
               </>
             )}
-            <span
-              className="grip"
-              aria-hidden="true"
-              onPointerDown={onGripDown}
-              onPointerMove={onGripMove}
-              onPointerUp={onGripUp}
-              onPointerCancel={onGripUp}
-            />
+            <span className="grip" aria-hidden="true" />
           </div>
         </div>
       </div>

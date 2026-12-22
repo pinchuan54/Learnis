@@ -318,7 +318,43 @@ pub async fn float_ready<R: Runtime>(app: AppHandle<R>) {
     float::ready(&app);
 }
 
-/// 点了悬浮窗上的开始 / 暂停
+/// 悬浮窗页面量好了自己多大，据此摆窗口
+#[cfg(desktop)]
+#[tauri::command]
+pub fn fit_float<R: Runtime>(app: AppHandle<R>, shape: float::Shape) {
+    float::fit(&app, shape);
+}
+
+/// 在悬浮窗上按下左键、按着移动、松手。不用异步命令：异步的先后不保证
+#[cfg(desktop)]
+#[tauri::command]
+pub fn press_float<R: Runtime>(app: AppHandle<R>, part: float::Part, at: float::Point) {
+    float::press(&app, part, at);
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub fn drag_float<R: Runtime>(app: AppHandle<R>) {
+    float::drag(&app);
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub fn release_float<R: Runtime>(app: AppHandle<R>, part: float::Part) {
+    float::release(&app, part);
+}
+
+/// v0.3.8 以前存在网页里的悬浮窗位置，交给后端保管
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn import_float_placement<R: Runtime>(
+    app: AppHandle<R>,
+    placement: float::Placement,
+) -> AppResult<()> {
+    float::import_placement(&app, placement)
+}
+
+/// 用读屏软件等点了悬浮窗上的开始 / 暂停（鼠标点的由按下和松手判断）
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn toggle_float_timer<R: Runtime>(app: AppHandle<R>) {
@@ -350,7 +386,24 @@ pub async fn set_float_passthrough<R: Runtime>(app: AppHandle<R>, on: bool) {
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn open_main_window<R: Runtime>(app: AppHandle<R>) {
-    desktop::show_main_window(&app);
+    desktop::main_window::show(&app);
+}
+
+/// 主窗口页面第一次画好了，可以显示出来
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn main_window_ready<R: Runtime>(app: AppHandle<R>) {
+    desktop::main_window::painted(&app);
+}
+
+/// 主窗口收起后页面的回答：忙着就是 `null`，不忙就交出停在哪，可以销毁了
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn leave_main_window<R: Runtime>(
+    app: AppHandle<R>,
+    page: Option<desktop::main_window::Page>,
+) {
+    desktop::main_window::answered(&app, page);
 }
 
 /// 按设置给主窗口开系统材质，返回是否开成了；没开成页面用实色底

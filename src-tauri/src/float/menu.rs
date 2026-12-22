@@ -5,10 +5,10 @@ use serde_json::{Value, json};
 use tauri::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use crate::db::Db;
-use crate::desktop;
+use crate::desktop::main_window;
 use crate::domain::settings;
 use crate::error::AppResult;
 
@@ -92,12 +92,9 @@ pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
         return;
     }
     match id {
-        OPEN => desktop::show_main_window(app),
+        OPEN => main_window::show(app),
         HIDE => super::close(app),
-        SETTINGS => {
-            desktop::show_main_window(app);
-            let _ = app.emit_to("main", "navigate", "/settings/float");
-        }
+        SETTINGS => main_window::show_page(app, "/settings/float"),
         _ => {}
     }
 }

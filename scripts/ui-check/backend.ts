@@ -219,6 +219,9 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
         pin: settings.floatPinButton && skin !== 'dial',
       },
       dark,
+      ax: 'end',
+      ay: 'start',
+      held: null,
       scale: settings.floatScale,
       grip: settings.floatGrip,
       dim: settings.floatDim,
@@ -273,7 +276,9 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
       pushFloat();
       if (timer !== 'paused') setInterval(pushFloat, 1000);
     },
+    fit_float: () => void emit('float-shown'),
     set_float_passthrough: nothing,
+    main_window_ready: nothing,
     sync_window_material: () => false,
     'plugin:window|theme': () => scene.theme,
     'plugin:window|set_theme': nothing,

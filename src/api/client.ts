@@ -7,6 +7,9 @@ import type {
   Clock,
   CountdownReminder,
   DayDetail,
+  FloatPart,
+  FloatShape,
+  LeftPage,
   MonthOverview,
   PendingShortfall,
   Plan,
@@ -56,11 +59,18 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError('internal', typeof error === 'string' ? error : '发生未知错误');
 }
 
+let waiting = 0;
+/** 有请求还没回来（保存、下载更新、拖动后的一串请求） */
+export const isWaiting = () => waiting > 0;
+
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  waiting += 1;
   try {
     return await invoke<T>(command, args);
   } catch (error) {
     throw toApiError(error);
+  } finally {
+    waiting -= 1;
   }
 }
 
@@ -130,7 +140,16 @@ export const api = {
   floatIsOpen: () => call<boolean>('float_is_open'),
   /** 悬浮窗页面加载好了，后端开始推内容 */
   floatReady: () => call<void>('float_ready'),
-  /** 点了悬浮窗上的开始 / 暂停 */
+  /** 悬浮窗页面量好了自己多大，后端据此摆窗口 */
+  fitFloat: (shape: FloatShape) => call<void>('fit_float', { shape }),
+  /** 在悬浮窗上按下左键（at 是按在窗口里的哪一点，物理像素）、按着移动、松手：后两样鼠标在哪由后端自己读 */
+  pressFloat: (part: FloatPart, at: { x: number; y: number }) =>
+    call<void>('press_float', { part, at }),
+  dragFloat: () => call<void>('drag_float'),
+  releaseFloat: (part: FloatPart) => call<void>('release_float', { part }),
+  /** v0.3.8 以前存在网页里的悬浮窗位置，交给后端保管 */
+  importFloatPlacement: (placement: unknown) => call<void>('import_float_placement', { placement }),
+  /** 不用鼠标点了悬浮窗上的开始 / 暂停（读屏软件等） */
   toggleFloatTimer: () => call<void>('toggle_float_timer'),
   /** 弹出悬浮窗的右键菜单 */
   showFloatMenu: () => call<void>('show_float_menu'),
@@ -140,6 +159,10 @@ export const api = {
   setFloatPassthrough: (on: boolean) => call<void>('set_float_passthrough', { on }),
   /** 回到主窗口（悬浮窗照旧开着） */
   openMainWindow: () => call<void>('open_main_window'),
+  /** 主窗口页面第一次画好了，可以显示出来 */
+  mainWindowReady: () => call<void>('main_window_ready'),
+  /** 主窗口收起后回答能不能销毁：忙着给 null，不忙就交出停在哪 */
+  leaveMainWindow: (page: LeftPage | null) => call<void>('leave_main_window', { page }),
   /** 按设置给主窗口开系统材质，返回是否开成了 */
   syncWindowMaterial: () => call<boolean>('sync_window_material'),
 

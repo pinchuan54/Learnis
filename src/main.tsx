@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { queryClient } from './api/queryClient';
 import { ToastProvider } from './components/ui/toast/ToastProvider';
+import { handOverPlacement } from './features/float/handOverPlacement';
 import './styles/global.css';
 import { ThemeProvider } from './theme/ThemeProvider';
 
@@ -11,6 +12,8 @@ import { ThemeProvider } from './theme/ThemeProvider';
 if (import.meta.env.PROD) {
   document.addEventListener('contextmenu', (event) => event.preventDefault());
 }
+
+handOverPlacement();
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
