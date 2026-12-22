@@ -27,7 +27,7 @@ export default defineConfig([
   },
   // 引用方向：页面、外壳 → 功能 → 公共部分。写反了说明放错了地方，挪过去，不要在这里开例外
   {
-    files: ['src/{api,components,hooks,lib,theme}/**'],
+    files: ['src/{api,components,hooks,lib,skin,theme}/**'],
     rules: forbidImports('features|layouts|pages', '公共部分不能引用功能、外壳和页面'),
   },
   {
