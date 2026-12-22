@@ -6,7 +6,7 @@ mod material;
 mod toast;
 mod topmost;
 
-pub use float::float_handle;
+pub use float::{float_handle, place_window};
 pub use input::{last_input_at, locked};
 pub use material::apply_material;
 pub use toast::notify_with_actions;
