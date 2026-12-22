@@ -150,7 +150,10 @@ impl<R: Runtime> Runner<R> {
         self.send(Signal::Ready);
         let mut until = f64::INFINITY;
         loop {
-            for event in self.window.wait(until) {
+            let events = self.window.wait(until);
+            // 画一次系统就会发来一条消息，被它叫醒时不能再画，不然停不下来
+            let mut stale = !events.is_empty() || until <= self.window.now();
+            for event in events {
                 self.on(event);
             }
             loop {
@@ -159,6 +162,10 @@ impl<R: Runtime> Runner<R> {
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return,
                 }
+                stale = true;
+            }
+            if !stale {
+                continue;
             }
             // 系统的合成器重启过：重来一次还不行就换网页的
             let drawn = self

@@ -6,8 +6,8 @@
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST,
-    IsWindowVisible, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+    EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowRect, GetWindowThreadProcessId,
+    HWND_TOPMOST, IsWindowVisible, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
     SetWindowPos,
 };
 use windows::core::BOOL;
@@ -55,7 +55,7 @@ unsafe extern "system" fn check(window: HWND, param: LPARAM) -> BOOL {
     let search = unsafe { &mut *(param.0 as *mut Search) };
     if window != search.target {
         // SAFETY：只读取窗口信息
-        search.covered = unsafe { shown(window) && !own_menu(window) }
+        search.covered = unsafe { shown(window) && !own_menu(window) && !owned(window, search.target) }
             && overlaps(&search.rect, &unsafe { rect(window) });
     }
     (window != search.target && !search.covered).into()
@@ -86,6 +86,11 @@ unsafe fn own_menu(window: HWND) -> bool {
         GetWindowThreadProcessId(window, Some(&mut process));
         String::from_utf16_lossy(&class[..len]) == MENU_CLASS && process == std::process::id()
     }
+}
+
+/// 悬浮窗自己的另一半（收鼠标的那个窗口），本来就在它上面
+unsafe fn owned(window: HWND, by: HWND) -> bool {
+    unsafe { GetWindow(window, GW_OWNER) }.is_ok_and(|owner| owner == by)
 }
 
 unsafe fn rect(window: HWND) -> RECT {

@@ -28,6 +28,7 @@ use crate::domain::{Ctx, adjustments, settings};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    platform::refuse_hooks();
     let builder = tauri::Builder::default();
 
     // 单实例必须最先注册：重复打开时直接唤起已有窗口

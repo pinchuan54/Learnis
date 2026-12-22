@@ -146,6 +146,9 @@ impl Waker {
     pub fn wake(&self) {}
 }
 
+/// 别的平台不能往进程里装代码
+pub fn refuse_hooks() {}
+
 pub fn mouse() -> Option<(f64, f64)> {
     None
 }

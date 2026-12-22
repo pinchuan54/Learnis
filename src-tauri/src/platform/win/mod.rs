@@ -8,6 +8,7 @@ mod input;
 mod material;
 mod menu;
 mod place;
+mod process;
 mod toast;
 mod topmost;
 
@@ -16,5 +17,6 @@ pub use float_window::{FloatWindow, Waker, calm, dark, mouse};
 pub use input::{last_input_at, locked};
 pub use material::apply_material;
 pub use menu::popup_menu;
+pub use process::refuse_hooks;
 pub use place::{Place, place_of, put_back};
 pub use toast::notify_with_actions;
