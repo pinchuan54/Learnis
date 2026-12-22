@@ -24,6 +24,8 @@ const div = (className: string, ...children: Element[]) => {
   return el;
 };
 const root = document.getElementById('root')!;
+/** 系统设了减弱动画 */
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const grip = div('grip');
 /** 皮肤画在这里面。它自己没有框，鼠标碰没碰到只看画出来的形状和拖角 */
 const shape = div('shape');
@@ -44,7 +46,6 @@ function draw(next: FloatView) {
   if (fresh) {
     if (view) player.destroy();
     root.append(content);
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     player = new Player(shape, SKINS[skin], { theme, calm, onTap });
   }
   view = next;
@@ -91,7 +92,7 @@ const appear = content.animate(
     { transform: 'scale(0.6)', opacity: 0 },
     { transform: 'none', opacity: 1 },
   ],
-  { duration: 380, easing: 'cubic-bezier(0.32, 1.28, 0.5, 1)' },
+  { duration: calm ? 0 : 380, easing: 'cubic-bezier(0.32, 1.28, 0.5, 1)' },
 );
 appear.pause();
 

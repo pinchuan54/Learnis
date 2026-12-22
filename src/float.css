@@ -129,3 +129,11 @@ body {
 [data-held='resize'] .grip {
   opacity: 0.9;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  #root,
+  .zoom,
+  .grip {
+    transition: none;
+  }
+}
