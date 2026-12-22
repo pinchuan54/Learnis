@@ -78,7 +78,6 @@ export const api = {
 
   // 计划
   listPlans: (includeArchived = false) => call<PlanSummary[]>('list_plans', { includeArchived }),
-  getPlan: (id: number) => call<Plan>('get_plan', { id }),
   previewPlan: (input: PlanInput) => call<AllocationPreview>('preview_plan', { input }),
   createPlan: (input: PlanInput) => call<Plan>('create_plan', { input }),
   updatePlan: (id: number, input: PlanInput) => call<Plan>('update_plan', { id, input }),
@@ -115,8 +114,6 @@ export const api = {
 
   // 未达标与调整
   listPending: () => call<PendingShortfall[]>('list_pending'),
-  getMovableMinutes: (planId: number, date: string) =>
-    call<number>('get_movable_minutes', { planId, date }),
   adjustDay: (request: AdjustRequest) => call<Adjustment>('adjust_day', { request }),
   undoAdjustment: (id: number) => call<void>('undo_adjustment', { id }),
   resolvePendingAutomatically: () => call<number>('resolve_pending_automatically'),

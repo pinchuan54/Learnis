@@ -16,7 +16,6 @@
 
   /* 学习状态 */
   --status-done: #34c759;
-  --status-progress: #007aff;
   --status-missed: #ff3b30;
   --status-adjusted: #af52de;
   /* 超出目标的额外学习 */
@@ -35,7 +34,6 @@
   --plan-gray: #98989d;
 
   --status-done: #30d158;
-  --status-progress: #0a84ff;
   --status-missed: #ff453a;
   --status-adjusted: #bf5af2;
   --status-overtime: #ff9f0a;

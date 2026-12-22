@@ -68,12 +68,6 @@ export const useDay = (date: string | null) =>
     enabled: date !== null,
   });
 
-export const useMovableMinutes = (planId: number, date: string) =>
-  useQuery({
-    queryKey: ['movable', planId, date],
-    queryFn: () => api.getMovableMinutes(planId, date),
-  });
-
 export const useTimerStatus = () =>
   useQuery({ queryKey: queryKeys.timer, queryFn: api.getTimerStatus });
 

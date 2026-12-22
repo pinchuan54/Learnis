@@ -27,7 +27,7 @@ export function AboutSettings() {
 
   return (
     <ul className={parts.group}>
-      <li className={`${parts.settingRow} ${parts.appRow}`}>
+      <li className={parts.settingRow}>
         <div className={styles.appInfo}>
           <img className={styles.appIcon} src={appIcon} alt="" draggable={false} />
           <div className={parts.settingText}>
@@ -83,7 +83,7 @@ function UpdateRow({
 }) {
   const view = describeProgress(progress);
   return (
-    <li className={`${parts.settingRow} ${parts.updateRow}`}>
+    <li className={parts.settingRow}>
       <div className={styles.updateText}>
         <span className={styles.updateTitle}>
           <span className={styles.badge}>新版本</span>

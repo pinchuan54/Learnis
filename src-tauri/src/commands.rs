@@ -86,11 +86,6 @@ pub async fn list_plans(db: State<'_, Db>, include_archived: bool) -> AppResult<
 }
 
 #[tauri::command]
-pub async fn get_plan(db: State<'_, Db>, id: i64) -> AppResult<Plan> {
-    db.with(|conn| plans::get(conn, id))
-}
-
-#[tauri::command]
 pub async fn preview_plan(input: PlanInput) -> AppResult<AllocationPreview> {
     plans::preview(&input)
 }
@@ -205,14 +200,6 @@ pub async fn delete_session(db: State<'_, Db>, id: i64) -> AppResult<()> {
 #[tauri::command]
 pub async fn list_pending(db: State<'_, Db>) -> AppResult<Vec<PendingShortfall>> {
     db.with(|conn| adjustments::pending(conn, &Ctx::load(conn)?))
-}
-
-#[tauri::command]
-pub async fn get_movable_minutes(db: State<'_, Db>, plan_id: i64, date: String) -> AppResult<i64> {
-    db.with(|conn| {
-        let ctx = Ctx::load(conn)?;
-        adjustments::movable_minutes(conn, &ctx, plan_id, parse_date(&date)?)
-    })
 }
 
 #[tauri::command]

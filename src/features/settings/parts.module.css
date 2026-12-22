@@ -23,19 +23,6 @@
   color: var(--color-text-secondary);
 }
 
-/* ---------- 关于 ---------- */
-
-.appRow {
-  padding-block: var(--space-5);
-}
-
-/* ---------- 新版本 ---------- */
-
-.updateRow {
-  align-items: flex-start;
-  padding-block: var(--space-5);
-}
-
 /* ---------- 设置项 ---------- */
 
 .group {
