@@ -63,7 +63,6 @@ npm run check:ui -- --only=悬浮窗 # 只比名字里有这几个字的画面
 - **计时读数只有一份规则**：表上显示什么、什么时候变色、什么时候加「+」，主窗口由 `src/lib/readout.ts` 算（拖动时每一帧都要），悬浮窗由后端 `src-tauri/src/float/reading.rs` 算。两边用同一张用例表 `src/lib/readout.cases.json` 测试，改规则先改这张表。
 - **主窗口要看时才建**：关到托盘就销毁，网页引擎跟着退出。销毁前页面交出自己停在哪，再打开时还原（`src-tauri/src/desktop/main_window.rs`、`src/layouts/useMainWindow.ts`）。所以要一直运行的事（提醒、跨天、快捷键）只能放后端；页面上关掉再打开还要在的临时状态用 `useKept`。
 - **悬浮窗只管画**：显示什么、窗口摆在哪都由后端定（`src-tauri/src/float/`）。页面只画推来的内容，报告自己量到多大、按在哪个部件上，换一种画法不用动规则。
-- **悬浮窗只管画**：显示什么由后端算好推过去（`src-tauri/src/float/`），页面不读设置、不算时间，换一种画法不用动规则。
 - **计时器的样子是数据**：一个皮肤一个 JSON，放在 `skins/`，写明有哪些图层、各自跟着什么动。格式定义在 `src/skin/format.ts`，网页播放器在 `src/skin/`，不针对某个皮肤写代码。怎么写一个皮肤见 [skins/README.md](skins/README.md)。
 - **时间约定**：时间点存 UTC 毫秒；「哪一天」按设置中的时区计算，日界线为该时区 0 点，跨天的学习记录自动切分。
 - **计时可靠**：只记录开始 / 结束时间戳，关闭窗口、崩溃、重启都不会丢失计时。
@@ -76,7 +75,7 @@ src/                 前端（React + TypeScript）
   api/               类型化的后端调用、数据查询（TanStack Query）、后台事件与窗口之间的同步
   components/        通用组件（图标）
     ui/              基础控件（按钮、面板、分段控件、开关、小日历、进度环、提示条）
-  features/          功能模块：计划、月历、计时器、日详情、未达标调整、设置、检查更新、悬浮窗
+  features/          功能模块：计划、月历、计时器、日详情、未达标调整、设置、检查更新、进出悬浮窗
   hooks/             通用 React 钩子
   layouts/           页面外壳（顶部导航栏、窗口按钮）
   pages/             各页面（今天 / 某天、月历、计划、设置）
@@ -85,7 +84,7 @@ src/                 前端（React + TypeScript）
   lib/               与界面无关的计算：计时读数、日期、格式等（配单元测试）
   styles/            设计令牌、配色与通用区块样式
 skins/               计时器的皮肤（数据），每个皮肤一个 JSON
-float.html           悬浮窗页面入口（主窗口是 index.html，悬浮窗只加载自己用到的部分）
+float.html           悬浮窗页面，脚本是 src/float.ts：接鼠标，画面由皮肤播放器画，不用 React
 public/              静态文件（渲染前应用外观的脚本）
 prototypes/          交互原型（独立网页，不参与构建）：timer-drag 是计时器拖动调时间的手感原型
 scripts/             发版脚本（生成自动更新用的 latest.json、打本地测试包）、样式检查

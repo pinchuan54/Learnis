@@ -17,6 +17,10 @@ export interface Scene {
   click?: string;
   /** 鼠标停在这个元素上（选择器） */
   hover?: string;
+  /** 悬浮窗：第几毫秒时暂停 */
+  pause?: number;
+  /** 停在第几毫秒；不写是 1900，走过了一秒、动画都播完 */
+  at?: number;
   /** 固定的窗口大小；不写是 1200×780，内容更高的页面加高到放得下 */
   size?: [number, number];
 }
@@ -55,6 +59,15 @@ const FLOAT: Omit<Row, 'url'>[] = [
   { name: '没有目标', timer: 'noTarget' },
   { name: '暂停', timer: 'paused' },
 ];
+/** 动画走到一半的样子。第 1000 毫秒走过一秒；鼠标第 100 毫秒停上去，再过 120 毫秒展开 */
+const HOVER = { hover: '.w, .shape > *' };
+const FLOAT_MOVING: Omit<Row, 'url'>[] = [
+  { name: '悬停', ...HOVER },
+  { name: '展开途中', ...HOVER, at: 300 },
+  { name: '走秒途中', at: 1120 },
+  { name: '走秒快完', at: 1350 },
+  { name: '暂停途中', pause: 1200, at: 1400 },
+];
 
 const THEMES = { 浅色: 'light', 深色: 'dark' } as const;
 const inThemes = (rows: Row[]) =>
@@ -70,8 +83,8 @@ const floats = Object.entries(FLOAT_FORMS).flatMap(([label, floatForm]) => {
     size: [320, 140],
     settings: { floatForm, ...row.settings },
   });
-  const hover = float({ name: '悬停', hover: '.w' });
-  return [...inThemes(FLOAT.map(float)), { ...hover, theme: 'dark' } satisfies Scene];
+  const moving = FLOAT_MOVING.map((row): Scene => ({ ...float(row), theme: 'dark' }));
+  return [...inThemes(FLOAT.map(float)), ...moving];
 });
 
 export const scenes: Scene[] = [

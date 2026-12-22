@@ -11,6 +11,8 @@ use crate::domain::settings::TimerDisplay;
 const DEEPEST: i64 = 3;
 /// 进度分成这么多格（一格不到一个像素），跨过一格才动：每秒的变化小到看不出来，不分格等于一直在重画
 const STEPS: f64 = 400.0;
+/// 刚开始和快到头时至少留这么一丝：小圆表的弧线两头是圆的，再短也看得见一个点
+const SLIVER: f64 = 1e-4;
 
 /// 每走一秒交给播放器一份，字段和 `skins/` 的格式说明一致
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -178,7 +180,7 @@ impl Reading {
             studied: learned,
             seconds: shown.seconds as f64 + f64::from(shown.dir) * learned.fract(),
             dir: shown.dir,
-            progress: (line.at * STEPS).round() / STEPS,
+            progress: stepped(line.at),
             state: State {
                 running,
                 over: shown.over,
@@ -193,6 +195,14 @@ impl Reading {
             },
         }
     }
+}
+
+/// 进度一格一格走。没到头就不会提前变空或填满
+fn stepped(at: f64) -> f64 {
+    if at <= 0.0 || at >= 1.0 {
+        return at;
+    }
+    ((at * STEPS).round() / STEPS).clamp(SLIVER, 1.0 - SLIVER)
 }
 
 #[cfg(test)]
@@ -279,6 +289,13 @@ mod tests {
     fn without_a_target_any_study_counts_as_full() {
         assert_eq!(timeline(0, 0, false), at(0.0, false, 0, None));
         assert_eq!(timeline(60, 0, false), at(1.0, false, 1, None));
+    }
+
+    #[test]
+    fn progress_moves_in_steps_and_never_ends_early() {
+        assert_eq!((stepped(0.0), stepped(1.0)), (0.0, 1.0));
+        assert_eq!((stepped(0.25), stepped(0.2509)), (0.25, 0.25));
+        assert_eq!((stepped(0.0003), stepped(0.9997)), (SLIVER, 1.0 - SLIVER));
     }
 
     fn reading(learned: f64, target: i64, display: TimerDisplay) -> Reading {

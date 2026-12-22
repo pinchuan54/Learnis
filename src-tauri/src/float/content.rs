@@ -124,8 +124,6 @@ pub struct View {
     pub look: Look,
     #[serde(flatten)]
     pub pose: Pose,
-    /// 读数是哪一刻的
-    pub at: i64,
 }
 
 impl View {
@@ -212,7 +210,6 @@ impl Content {
                 ..self.look.clone()
             },
             pose,
-            at: now,
         }
     }
 

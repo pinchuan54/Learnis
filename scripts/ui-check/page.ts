@@ -64,7 +64,7 @@ window.uiCheck = {
     const box = target && target.getBoundingClientRect();
     return { overflow, pointer: box && { x: box.x + box.width / 2, y: box.y + box.height / 2 } };
   },
-  /** 点该点的按钮，走到截图的时刻（计时走过一秒、动画都播完），返回报过的错 */
+  /** 点该点的按钮，走到截图的时刻，返回报过的错 */
   async finish() {
     while (window.innerHeight < height - 1) await play(0); // 加高过一会儿才传到页面
     const { click } = scene;
@@ -75,7 +75,7 @@ window.uiCheck = {
         buttons.find((el) => el.textContent.includes(click)),
       ).click();
     }
-    await play(1900);
+    await play(scene.at ?? 1900);
     await Promise.all([...document.images].map((image) => image.decode()));
     sheet.deleteRule(0);
     await play(0);

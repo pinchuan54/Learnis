@@ -3,6 +3,8 @@
  * 约定：日期为 `YYYY-MM-DD` 字符串，时间点为 UTC 毫秒，计划时长以分钟计，学习时长以秒计。
  */
 
+import type { Reading } from '../skin/format';
+
 /** 计划颜色名，前端映射到具体色值 */
 export type PlanColor =
   'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'gray';
@@ -270,32 +272,6 @@ export type FloatFlow = 'ruler' | 'minuteLine' | 'pulse' | 'none';
 /** 悬浮窗配色：白 / 黑 / 跟随系统（和 Learnis 的外观分开设置） */
 export type FloatSkin = 'light' | 'dark' | 'system';
 
-/** 这一刻的读数，规则都在后端算好（Rust 端 float::reading::Reading） */
-export interface Reading {
-  /** 整段时间、时:分、时、分、秒、前面的「+」；空的不显示 */
-  texts: Record<'clock' | 'hm' | 'h' | 'mm' | 'ss' | 'sign', string>;
-  /** 今天已学多少秒（带小数），一直在变大 */
-  studied: number;
-  /** 表上的秒数（带小数），和它在变大（1）还是变小（-1） */
-  seconds: number;
-  dir: 1 | -1;
-  /** 今天的进度，0 ~ 1，一格一格走 */
-  progress: number;
-  state: {
-    running: boolean;
-    /** 学过今天的目标了 */
-    over: boolean;
-    /** 进度亮的是还剩的那一段（倒计时） */
-    drain: boolean;
-    /** 进度下面垫着整条的上一轮 */
-    under: boolean;
-    /** 没学满是 0，学过目标后是第几轮（1 ~ 3） */
-    level: number;
-  };
-  /** 计划色、当前强调色（学过目标后一轮比一轮深）、垫在下面的上一轮的颜色 */
-  colors: Record<'plan' | 'accent' | 'under', string>;
-}
-
 /** 主窗口停在哪：关到托盘时交给后端，再打开时还回来 */
 export interface LeftPage {
   /** 哪一页，如 `#/today` */
@@ -307,14 +283,6 @@ export type FloatEdge = 'start' | 'end';
 
 /** 悬浮窗上能按的部件 */
 export type FloatPart = 'toggle' | 'grip' | 'body';
-
-/** 量出来的悬浮窗大小：收起时的宽高、展开时多出的宽度（逻辑像素），和量的时候是多大（百分比） */
-export interface FloatShape {
-  width: number;
-  height: number;
-  growth: number;
-  scale: number;
-}
 
 /** 后端推给悬浮窗页面的一份内容（Rust 端 float::content::View） */
 export interface FloatView {
@@ -339,8 +307,6 @@ export interface FloatView {
   /** 不用时变淡 */
   dim: boolean;
   locked: boolean;
-  /** 读数是哪一刻的，UTC 毫秒 */
-  at: number;
 }
 
 /** 等待用户处理的倒计时归零提醒 */
