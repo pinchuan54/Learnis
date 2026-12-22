@@ -41,6 +41,7 @@ pub struct MenuItem {
 pub type Fallible<T> = Result<T, Box<dyn std::error::Error>>;
 
 /// 原生悬浮窗收到的动静。位置从窗口左上角算起，物理像素
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, Copy)]
 pub enum FloatEvent {
     Move([f32; 2]),
