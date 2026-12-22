@@ -81,10 +81,13 @@ function syncAnimations() {
   return changes;
 }
 
+/** 页面画出内容了没有。数据还没回来时是空的，这时走时钟，动画从哪一刻开始就看机器快慢了 */
+const drawn = () => document.getElementById('root')?.hasChildNodes();
+
 /** 做完这一刻该发生的事。React 渲染、尺寸观察、动画结束的回调都要靠真实的帧推动，连着两帧没有新动静才算完 */
 async function settle() {
   for (let idle = 0; idle < 2;) {
-    idle = runTimers() + syncAnimations() ? 0 : idle + 1;
+    idle = runTimers() + syncAnimations() || !drawn() ? 0 : idle + 1;
     await new Promise((done) => realFrame(() => realTimeout(done)));
   }
 }
