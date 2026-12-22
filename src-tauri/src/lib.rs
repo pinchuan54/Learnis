@@ -130,6 +130,16 @@ pub fn run() {
             #[cfg(desktop)]
             commands::float_ready,
             #[cfg(desktop)]
+            commands::fit_float,
+            #[cfg(desktop)]
+            commands::press_float,
+            #[cfg(desktop)]
+            commands::drag_float,
+            #[cfg(desktop)]
+            commands::release_float,
+            #[cfg(desktop)]
+            commands::import_float_placement,
+            #[cfg(desktop)]
             commands::toggle_float_timer,
             #[cfg(desktop)]
             commands::show_float_menu,

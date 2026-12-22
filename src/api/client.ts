@@ -7,6 +7,8 @@ import type {
   Clock,
   CountdownReminder,
   DayDetail,
+  FloatPart,
+  FloatShape,
   MonthOverview,
   PendingShortfall,
   Plan,
@@ -130,7 +132,15 @@ export const api = {
   floatIsOpen: () => call<boolean>('float_is_open'),
   /** 悬浮窗页面加载好了，后端开始推内容 */
   floatReady: () => call<void>('float_ready'),
-  /** 点了悬浮窗上的开始 / 暂停 */
+  /** 悬浮窗页面量好了自己多大，后端据此摆窗口 */
+  fitFloat: (shape: FloatShape) => call<void>('fit_float', { shape }),
+  /** 在悬浮窗上按下左键、按着移动、松手：鼠标在哪由后端自己读 */
+  pressFloat: (part: FloatPart) => call<void>('press_float', { part }),
+  dragFloat: () => call<void>('drag_float'),
+  releaseFloat: (part: FloatPart) => call<void>('release_float', { part }),
+  /** v0.3.8 以前存在网页里的悬浮窗位置，交给后端保管 */
+  importFloatPlacement: (placement: unknown) => call<void>('import_float_placement', { placement }),
+  /** 不用鼠标点了悬浮窗上的开始 / 暂停（读屏软件等） */
   toggleFloatTimer: () => call<void>('toggle_float_timer'),
   /** 弹出悬浮窗的右键菜单 */
   showFloatMenu: () => call<void>('show_float_menu'),

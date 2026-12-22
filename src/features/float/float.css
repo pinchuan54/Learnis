@@ -34,16 +34,16 @@ body {
   align-items: center;
   padding: 16px 18px 22px;
 }
-.float[data-ax='left'] {
+.float[data-ax='start'] {
   justify-content: flex-start;
 }
-.float[data-ax='right'] {
+.float[data-ax='end'] {
   justify-content: flex-end;
 }
-.float[data-ay='top'] {
+.float[data-ay='start'] {
   align-items: flex-start;
 }
-.float[data-ay='bottom'] {
+.float[data-ay='end'] {
   align-items: flex-end;
 }
 .float.dragging {
@@ -82,18 +82,18 @@ body {
   scale: var(--gx, 1) var(--gy, 1);
   transition: opacity 0.25s ease;
 }
-.float[data-ax='right'] .grip {
+.float[data-ax='end'] .grip {
   right: auto;
   left: -4px;
   --gx: -1;
 }
-.float[data-ay='bottom'] .grip {
+.float[data-ay='end'] .grip {
   bottom: auto;
   top: -4px;
   --gy: -1;
 }
-.float[data-ax='right']:not([data-ay='bottom']) .grip,
-.float[data-ay='bottom']:not([data-ax='right']) .grip {
+.float[data-ax='end']:not([data-ay='end']) .grip,
+.float[data-ay='end']:not([data-ax='end']) .grip {
   cursor: nesw-resize;
 }
 /* 能按住、能算作悬停的只有看得见的那段弧：悬浮窗圆角外沿到弧外沿的 4px 宽、20° ~ 70° 的一段
@@ -220,16 +220,16 @@ body {
 .float[data-form='dial'] {
   --ri: 8.2px;
 }
-.float[data-ax='left'] {
+.float[data-ax='start'] {
   --ox: var(--ri);
 }
-.float[data-ax='right'] {
+.float[data-ax='end'] {
   --ox: calc(100% - var(--ri));
 }
-.float[data-ay='top'] {
+.float[data-ay='start'] {
   --oy: var(--ri);
 }
-.float[data-ay='bottom'] {
+.float[data-ay='end'] {
   --oy: calc(100% - var(--ri));
 }
 .float.open .w {

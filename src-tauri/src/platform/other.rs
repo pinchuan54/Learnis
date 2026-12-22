@@ -1,6 +1,6 @@
 //! Windows 以外的平台：能用窗口库做到的照做，做不到的给出替代。
 
-use tauri::{AppHandle, Runtime, WebviewWindow};
+use tauri::{AppHandle, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 
 use super::{CursorAt, Reply};
 use crate::domain::settings::WindowMaterial;
@@ -28,6 +28,15 @@ pub fn notify_with_actions<R: Runtime>(
     _reply: impl Fn(Reply) + Send + 'static,
 ) -> bool {
     false
+}
+
+pub fn place_window<R: Runtime>(
+    window: &WebviewWindow<R>,
+    (x, y): (i32, i32),
+    (width, height): (i32, i32),
+) {
+    let _ = window.set_size(PhysicalSize::new(width, height));
+    let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
 /// 悬浮窗的窗口，给看鼠标的后台线程用

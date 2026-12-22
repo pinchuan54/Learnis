@@ -371,7 +371,7 @@ mod tests {
         let mut stage = stage();
         let start = stage.take_window().unwrap();
         stage.press(Part::Body, point(1850.0, 30.0), point(start.x, start.y));
-        stage.drag(point(100.0, 1035.0));
+        stage.drag(point(50.0, 1035.0));
         assert!(matches!(stage.release(Part::Body), Some(Done::Moved(_))));
         let Pose { ax, ay, .. } = stage.pose();
         assert_eq!((ax, ay), (Some(Edge::Start), Some(Edge::End)));
@@ -436,7 +436,10 @@ mod tests {
         let window = stage.take_window().unwrap();
         assert_eq!((window.width, window.height), (258.0, 143.0));
         assert_eq!((window.x, window.y), (3000.0 - 106.0, 600.0 - 68.0));
+        // 松手后改成居中对齐，窗口会挪一点，悬浮窗在屏幕上不能跳
+        let left = |stage: &Stage| stage.window.x + stage.shape_in_window().x;
+        let before = left(&stage);
         stage.release(Part::Body);
-        assert_eq!(stage.take_window(), None, "松手的地方就是要摆的地方");
+        assert!((left(&stage) - before).abs() <= 1.0);
     }
 }

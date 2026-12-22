@@ -5,6 +5,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::reading::Reading;
+use super::stage::Pose;
 use crate::domain::settings::{self, FloatFlow, FloatForm, FloatSkin, Settings, TimerDisplay};
 use crate::domain::{Ctx, overview, plans};
 use crate::error::AppResult;
@@ -47,7 +48,7 @@ pub struct Live {
 /// 从数据库读出来的部分
 #[derive(Debug, Clone)]
 pub struct Source {
-    settings: Settings,
+    pub settings: Settings,
     clock: Clock,
     plan: Option<Shown>,
     /// 到这个时刻要重新读一次：过了 0 点，今天已学从头算
@@ -121,6 +122,8 @@ pub struct View {
     pub reading: Reading,
     #[serde(flatten)]
     pub look: Look,
+    #[serde(flatten)]
+    pub pose: Pose,
     /// 读数是哪一刻的
     pub at: i64,
 }
@@ -129,7 +132,7 @@ impl View {
     /// 看着一样，只差走到这一秒的几分之几
     pub fn looks_like(&self, other: &Self) -> bool {
         let (a, b) = (&self.reading, &other.reading);
-        self.look == other.look
+        (&self.look, self.pose) == (&other.look, other.pose)
             && (&a.texts, a.dir, a.progress) == (&b.texts, b.dir, b.progress)
             && (&a.state, &a.colors) == (&b.state, &b.colors)
     }
@@ -193,7 +196,8 @@ impl Content {
         }
     }
 
-    pub fn view(&self, now: i64) -> View {
+    /// `scale` 是现在显示多大（拖角时和设置里的不一样）
+    pub fn view(&self, now: i64, scale: i64, pose: Pose) -> View {
         View {
             reading: Reading::new(
                 self.clock.studied_ms_at(now) as f64 / 1000.0,
@@ -203,7 +207,11 @@ impl Content {
                 &self.color,
                 self.look.dark,
             ),
-            look: self.look.clone(),
+            look: Look {
+                scale,
+                ..self.look.clone()
+            },
+            pose,
             at: now,
         }
     }
@@ -240,7 +248,7 @@ pub(super) mod tests {
     }
 
     fn clock_at(content: &Content, now: i64) -> String {
-        content.view(now).reading.texts.clock
+        content.view(now, 100, Pose::default()).reading.texts.clock
     }
 
     #[test]
@@ -264,7 +272,9 @@ pub(super) mod tests {
         sessions::stop(&conn, &stop).unwrap();
         let content = content(&conn, stop.now_ms);
         assert_eq!(content.next_tick(stop.now_ms), None);
-        let later = content.view(stop.now_ms + HOUR_MS).reading;
+        let later = content
+            .view(stop.now_ms + HOUR_MS, 100, Pose::default())
+            .reading;
         assert_eq!(later.texts.clock, "+40:00");
         assert!(!later.state.running);
     }
