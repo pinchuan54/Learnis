@@ -13,7 +13,8 @@ mod other;
 #[cfg(not(windows))]
 pub use other::*;
 
-/// 用户对带按钮的通知做了什么
+/// 用户对带按钮的通知做了什么（只有 Windows 能发这种通知）
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum Reply<'a> {
     /// 点了哪个按钮（按钮的标识）
     Action(&'a str),
