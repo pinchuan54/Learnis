@@ -45,8 +45,8 @@ use crate::skin::paint::Painter;
 
 /// 隔这么久（秒）看一眼有没有被别的窗口盖住
 const TOPMOST: f64 = 0.1;
-/// 手指碰出来的鼠标消息，附加信息带着这个记号（微软定的）；后一个是要看哪几位
-const TOUCH: (isize, isize) = (0xFF51_5780, 0xFFFF_FF80);
+/// 手指碰出来的鼠标消息，附加信息带着这个记号（微软定的），最后 7 位是别的用处
+const TOUCH: u32 = 0xFF51_5780;
 
 thread_local! {
     static EVENTS: RefCell<Vec<FloatEvent>> = const { RefCell::new(Vec::new()) };
@@ -489,7 +489,7 @@ unsafe extern "system" fn touch_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             push(FloatEvent::Up(at()));
             // 手指抬起后没有「离开」，自己补一个，不然一直展开着
             // SAFETY：只读取这条消息的附加信息
-            if unsafe { GetMessageExtraInfo() }.0 & TOUCH.1 == TOUCH.0 {
+            if unsafe { GetMessageExtraInfo() }.0 as u32 & !0x7F == TOUCH {
                 push(FloatEvent::Leave);
             }
             // SAFETY：放掉自己捕获的鼠标，会再收到一个 WM_CAPTURECHANGED
