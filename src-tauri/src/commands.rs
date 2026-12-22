@@ -16,6 +16,8 @@ use crate::domain::model::{
 use crate::domain::settings::Settings;
 use crate::domain::{Ctx, adjustments, corrections, overview, plans, sessions, settings, todos};
 use crate::error::{AppError, AppResult};
+#[cfg(desktop)]
+use crate::float;
 use crate::time::parse_date;
 
 // ---------- 时间与设置 ----------
@@ -215,16 +217,6 @@ pub async fn undo_adjustment(db: State<'_, Db>, id: i64) -> AppResult<()> {
     db.with(|conn| adjustments::undo(conn, id))
 }
 
-/// 按「未达标默认处理方式」自动处理挂起的时长（启动时和跨天时调用）
-#[tauri::command]
-pub async fn resolve_pending_automatically(db: State<'_, Db>) -> AppResult<usize> {
-    db.with(|conn| {
-        let default = settings::get(conn)?.shortfall_default;
-        let ctx = Ctx::load(conn)?;
-        adjustments::auto_resolve(conn, &ctx, default)
-    })
-}
-
 // ---------- 待办 ----------
 
 #[tauri::command]
@@ -309,28 +301,49 @@ pub async fn set_autostart<R: Runtime>(app: AppHandle<R>, enabled: bool) -> AppR
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn enter_float<R: Runtime>(app: AppHandle<R>) {
-    desktop::float::enter(&app);
+    float::enter(&app);
 }
 
 /// 悬浮窗开着没有（主窗口顶栏的按钮先查一次，之后跟着 `float-open` 事件）
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn float_is_open<R: Runtime>(app: AppHandle<R>) -> bool {
-    desktop::float::is_open(&app)
+    float::is_open(&app)
 }
 
-/// 关掉悬浮窗（悬浮窗右键「隐藏悬浮窗」）
+/// 悬浮窗页面加载好了，后端开始推内容（`float-view` 事件）
 #[cfg(desktop)]
 #[tauri::command]
-pub async fn close_float<R: Runtime>(app: AppHandle<R>) {
-    desktop::float::close(&app);
+pub async fn float_ready<R: Runtime>(app: AppHandle<R>) {
+    float::ready(&app);
+}
+
+/// 点了悬浮窗上的开始 / 暂停
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn toggle_float_timer<R: Runtime>(app: AppHandle<R>) {
+    float::toggle_timer(&app);
+}
+
+/// 悬浮窗的右键菜单
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn show_float_menu<R: Runtime>(app: AppHandle<R>) -> AppResult<()> {
+    float::show_menu(&app)
+}
+
+/// 悬浮窗加大、减小 `by`（百分比）
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn zoom_float<R: Runtime>(app: AppHandle<R>, by: i64) {
+    float::zoom(&app, by);
 }
 
 /// 悬浮窗点击穿透：鼠标在形状外面时打开，点击落到下面的软件
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn set_float_passthrough<R: Runtime>(app: AppHandle<R>, on: bool) {
-    desktop::float::set_passthrough(&app, on);
+    float::set_passthrough(&app, on);
 }
 
 /// 回到主窗口（双击悬浮窗、右键「打开 Learnis」），悬浮窗照旧开着

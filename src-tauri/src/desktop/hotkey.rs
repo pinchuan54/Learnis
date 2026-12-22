@@ -3,10 +3,11 @@
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-use super::{float, toggle_timer};
+use super::toggle_timer;
 use crate::db::Db;
 use crate::domain::settings;
 use crate::error::{AppError, AppResult};
+use crate::float;
 
 /// 校验快捷键格式，例如 `Ctrl+Shift+F12`
 pub fn parse(value: &str) -> AppResult<Shortcut> {

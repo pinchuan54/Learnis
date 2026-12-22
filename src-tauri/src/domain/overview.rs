@@ -209,6 +209,7 @@ pub fn timer_status(conn: &Connection, ctx: &Ctx) -> AppResult<TimerStatus> {
         Some(session) => Some(session.plan_id),
         None => plans::last_used(conn)?.map(|plan| plan.id),
     };
+    let mut studied_ms = 0;
     let plan_today = match plan_id {
         Some(plan_id) => {
             let ledger: HashMap<_, _> = load_ledger(conn, ctx.today, ctx.today, Some(plan_id))?;
@@ -217,14 +218,14 @@ pub fn timer_status(conn: &Connection, ctx: &Ctx) -> AppResult<TimerStatus> {
                 .copied()
                 .unwrap_or_default()
                 .target();
-            let studied_seconds = sessions::studied_by_plan_day(conn, ctx, ctx.today, ctx.today)?
+            studied_ms = sessions::studied_ms_by_plan_day(conn, ctx, ctx.today, ctx.today)?
                 .get(&(plan_id, ctx.today))
                 .copied()
                 .unwrap_or(0);
             Some(PlanDayProgress {
                 plan_id,
                 target_minutes: target,
-                studied_seconds,
+                studied_seconds: studied_ms / 1000,
             })
         }
         None => None,
@@ -234,6 +235,7 @@ pub fn timer_status(conn: &Connection, ctx: &Ctx) -> AppResult<TimerStatus> {
         today: format_date(ctx.today),
         running,
         plan_today,
+        studied_ms,
     })
 }
 

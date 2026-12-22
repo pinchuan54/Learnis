@@ -271,10 +271,24 @@ pub fn list_overlapping(
     Ok(sessions)
 }
 
-/// 统计 `[from, to]` 日期范围内，各计划每天的学习秒数：学习记录加上手动修正。
+/// 统计 `[from, to]` 日期范围内，各计划每天的学习秒数，见 [`studied_ms_by_plan_day`]
+pub fn studied_by_plan_day(
+    conn: &Connection,
+    ctx: &Ctx,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<HashMap<(i64, NaiveDate), i64>> {
+    let mut totals = studied_ms_by_plan_day(conn, ctx, from, to)?;
+    for value in totals.values_mut() {
+        *value /= 1000;
+    }
+    Ok(totals)
+}
+
+/// 统计 `[from, to]` 日期范围内，各计划每天学了多少毫秒：学习记录加上手动修正。
 /// 跨日界线的记录按日界线切开分别计入；正在进行的计时算到当前时刻。
 /// 修正后小于 0 的（例如扣过时间后又删了学习记录）按 0 计。
-pub fn studied_by_plan_day(
+pub fn studied_ms_by_plan_day(
     conn: &Connection,
     ctx: &Ctx,
     from: NaiveDate,
@@ -293,17 +307,13 @@ pub fn studied_by_plan_day(
             *totals.entry((session.plan_id, date)).or_default() += ms;
         }
     }
-    let mut seconds: HashMap<(i64, NaiveDate), i64> = totals
-        .into_iter()
-        .map(|(key, ms)| (key, ms / 1000))
-        .collect();
-    for (key, correction) in corrections::by_plan_day(conn, from, to)? {
-        *seconds.entry(key).or_default() += correction;
+    for (key, seconds) in corrections::by_plan_day(conn, from, to)? {
+        *totals.entry(key).or_default() += seconds * 1000;
     }
-    for value in seconds.values_mut() {
+    for value in totals.values_mut() {
         *value = (*value).max(0);
     }
-    Ok(seconds)
+    Ok(totals)
 }
 
 #[cfg(test)]

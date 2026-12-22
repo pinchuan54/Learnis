@@ -4,7 +4,8 @@
 //! - 倒计时归零（今天的目标学完）时提醒，计时继续，由用户决定是否暂停；
 //! - 单次计时超过设定时长时提醒休息；
 //! - 记计时心跳，关机、睡眠后回来时计时已停在断档开始处，弹出离开卡片；
-//! - 检查键鼠是否长时间没动，离开时自动暂停（见 `away`）。
+//! - 检查键鼠是否长时间没动，离开时自动暂停（见 `away`）；
+//! - 过了 0 点，按设置处理前一天没学满的时长，各处换到新的一天。
 //!
 //! 在后台线程运行，窗口隐藏到托盘时依然有效。
 
@@ -12,7 +13,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::reminder::{self, CountdownReminder};
@@ -20,7 +21,7 @@ use super::{away, notify, tray};
 use crate::db::Db;
 use crate::domain::model::TimerStatus;
 use crate::domain::settings::Settings;
-use crate::domain::{Ctx, overview, plans, sessions, settings};
+use crate::domain::{Ctx, adjustments, overview, plans, sessions, settings};
 use crate::error::AppResult;
 use crate::time::resolve_timezone;
 
@@ -41,9 +42,11 @@ static STATE: Mutex<Option<WatchState>> = Mutex::new(None);
 
 pub fn spawn<R: Runtime>(app: AppHandle<R>) {
     thread::spawn(move || {
+        let mut today = None;
         loop {
             keep_alive(&app);
             away::check(&app);
+            turn_day(&app, &mut today);
             refresh_now(&app);
             thread::sleep(Duration::from_secs(1));
         }
@@ -59,6 +62,31 @@ fn keep_alive<R: Runtime>(app: &AppHandle<R>) {
         Ok(Some(session)) => away::offline(app, &session),
         Ok(None) => {}
         Err(err) => eprintln!("记录计时心跳失败：{err}"),
+    }
+}
+
+/// 日期变了（过了 0 点，或者改了时区）：按设置处理前一天没学满的时长，再让各处刷新。
+/// 启动时已经处理过一次（`lib.rs`），第一次只记下今天
+fn turn_day<R: Runtime>(app: &AppHandle<R>, today: &mut Option<NaiveDate>) {
+    let Some(db) = app.try_state::<Db>() else {
+        return;
+    };
+    let turned = db.with(|conn| {
+        let ctx = Ctx::load(conn)?;
+        if today
+            .replace(ctx.today)
+            .is_none_or(|last| last == ctx.today)
+        {
+            return Ok(false);
+        }
+        let default = settings::get(conn)?.shortfall_default;
+        adjustments::auto_resolve(conn, &ctx, default)?;
+        Ok(true)
+    });
+    match turned {
+        Ok(true) => super::emit_timer_changed(app),
+        Ok(false) => {}
+        Err(err) => eprintln!("跨天处理失败：{err}"),
     }
 }
 
@@ -269,6 +297,7 @@ mod tests {
                     target_minutes,
                     studied_seconds: studied_minutes * 60,
                 }),
+                studied_ms: studied_minutes * MINUTE_MS,
             },
         }
     }

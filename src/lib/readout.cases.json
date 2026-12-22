@@ -1,0 +1,51 @@
+[
+  {
+    "name": "倒计时显示剩余",
+    "display": "countDown",
+    "target": 3600,
+    "learned": 1802,
+    "shown": { "label": "剩余", "sign": "", "seconds": 1798, "dir": -1, "over": false }
+  },
+  {
+    "name": "倒计时刚好学满",
+    "display": "countDown",
+    "target": 3600,
+    "learned": 3600,
+    "shown": { "label": "剩余", "sign": "", "seconds": 0, "dir": -1, "over": false }
+  },
+  {
+    "name": "倒计时学过目标，显示多学的",
+    "display": "countDown",
+    "target": 3600,
+    "learned": 3662,
+    "shown": { "label": "额外学习", "sign": "+", "seconds": 62, "dir": 1, "over": true }
+  },
+  {
+    "name": "正计时显示已学",
+    "display": "countUp",
+    "target": 3600,
+    "learned": 1802,
+    "shown": { "label": "今天已学", "sign": "", "seconds": 1802, "dir": 1, "over": false }
+  },
+  {
+    "name": "正计时学过目标，只变色",
+    "display": "countUp",
+    "target": 3600,
+    "learned": 3662,
+    "shown": { "label": "今天已学", "sign": "", "seconds": 3662, "dir": 1, "over": true }
+  },
+  {
+    "name": "没有目标，倒计时按正计时显示",
+    "display": "countDown",
+    "target": 0,
+    "learned": 3662,
+    "shown": { "label": "今天已学", "sign": "", "seconds": 3662, "dir": 1, "over": false }
+  },
+  {
+    "name": "没有目标的正计时",
+    "display": "countUp",
+    "target": 0,
+    "learned": 3662,
+    "shown": { "label": "今天已学", "sign": "", "seconds": 3662, "dir": 1, "over": false }
+  }
+]

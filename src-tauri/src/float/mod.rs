@@ -5,8 +5,8 @@
 //! - 计时中把主窗口关到托盘或最小化时，按设置自动出现；
 //! - 开关时发 `float-open` 事件（true / false），主窗口顶栏的按钮据此高亮。
 //!
-//! 窗口的大小、位置和第一次显示都由悬浮窗页面自己处理（它知道内容多大、贴在哪条边），
-//! 这里只负责建窗口、关窗口和点击穿透。
+//! 显示什么在这里算好（`content`、`reading`），推给页面（`feed`），页面只管画。
+//! 窗口的大小、位置和第一次显示由页面自己处理（它知道内容多大、贴在哪条边）。
 //!
 //! 点击穿透（#64）：窗口比看得见的形状大一圈（投影、悬停放大、按钮展开的余量），鼠标在形状外面时
 //! 页面打开穿透，点击直接落到下面的软件。穿透时页面收不到鼠标，由这里每隔一会儿看一眼鼠标，
@@ -14,18 +14,29 @@
 //!
 //! 最上层（#66）：同一个线程隔一会儿看一眼悬浮窗有没有被盖住，盖住了就放回最上层（`platform`）。
 
+mod colors;
+mod content;
+mod feed;
+mod menu;
+mod reading;
+
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use serde_json::{Value, json};
 use tauri::{
-    AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, Runtime, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 
-use super::tray;
 use crate::db::Db;
-use crate::domain::{sessions, settings};
+use crate::desktop::{self, DATA_CHANGED_EVENT, tray};
+use crate::domain::sessions;
+use crate::domain::settings::{self, Settings};
+use crate::error::AppResult;
 use crate::platform;
+use feed::Signal;
 
 pub const LABEL: &str = "float";
 const OPEN_EVENT: &str = "float-open";
@@ -41,6 +52,12 @@ const TOPMOST_EVERY: u32 = 6;
 static PASSTHROUGH: AtomicBool = AtomicBool::new(false);
 /// 每建一次悬浮窗加一，旧窗口的看鼠标线程见到变了就停
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// 程序启动时调用一次
+pub fn setup<R: Runtime>(app: &AppHandle<R>) {
+    feed::setup(app);
+    app.on_menu_event(|app, event| menu::on_event(app, &event));
+}
 
 pub fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.get_webview_window(LABEL).is_some()
@@ -68,10 +85,66 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) {
         .build();
     match built {
         Ok(window) => {
+            follow_theme(app, &window);
             watch(window);
             changed(app, true);
         }
         Err(err) => eprintln!("打开悬浮窗失败：{err}"),
+    }
+}
+
+/// 配色「跟随系统」用：悬浮窗没设过主题，它的主题就是系统的
+fn follow_theme<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
+    let handle = app.clone();
+    let tell = move |theme| feed::send(&handle, Signal::Dark(theme == Theme::Dark));
+    tell(window.theme().unwrap_or(Theme::Light));
+    window.on_window_event(move |event| {
+        if let WindowEvent::ThemeChanged(theme) = event {
+            tell(*theme);
+        }
+    });
+}
+
+/// 页面加载好了，开始推内容给它
+pub fn ready<R: Runtime>(app: &AppHandle<R>) {
+    feed::send(app, Signal::Ready);
+}
+
+/// 点了开始 / 暂停：悬浮窗自己就看得见，不发通知。还没有计划就打开主窗口去建
+pub fn toggle_timer<R: Runtime>(app: &AppHandle<R>) {
+    desktop::switch_timer(app, true);
+}
+
+/// 弹出右键菜单，选完或关掉才返回
+pub fn show_menu<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    match app.get_webview_window(LABEL) {
+        Some(window) => menu::show(app, &window),
+        None => Ok(()),
+    }
+}
+
+/// 大小按 5% 一档
+const SCALE_STEP: i64 = 5;
+
+/// 调大小：加减 `by`（百分比）
+pub fn zoom<R: Runtime>(app: &AppHandle<R>, by: i64) {
+    save(app, |settings| {
+        let (min, max) = settings::FLOAT_SCALE_RANGE.into_inner();
+        let scale = (settings.float_scale + by).clamp(min, max);
+        json!({ "floatScale": (scale + SCALE_STEP / 2) / SCALE_STEP * SCALE_STEP })
+    });
+}
+
+/// 改设置，改完各处一起刷新
+fn save<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&Settings) -> Value) {
+    let saved = app
+        .state::<Db>()
+        .with(|conn| settings::update(conn, &change(&settings::get(conn)?)));
+    match saved {
+        Ok(_) => {
+            let _ = app.emit(DATA_CHANGED_EVENT, LABEL);
+        }
+        Err(err) => eprintln!("保存悬浮窗设置失败：{err}"),
     }
 }
 
@@ -126,6 +199,7 @@ fn changed<R: Runtime>(app: &AppHandle<R>, open: bool) {
 pub fn close<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.destroy();
+        feed::send(app, Signal::Closed);
         changed(app, false);
     }
 }
@@ -133,7 +207,7 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) {
 /// 进入悬浮窗（主窗口顶栏的按钮）：打开悬浮窗、收起主窗口
 pub fn enter<R: Runtime>(app: &AppHandle<R>) {
     open(app);
-    super::hide_main_window(app);
+    desktop::hide_main_window(app);
 }
 
 /// 托盘、快捷键：开着就关，关着就打开（主窗口不动）
