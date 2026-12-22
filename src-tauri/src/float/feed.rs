@@ -12,7 +12,7 @@ use tauri::{AppHandle, Listener, Manager, Runtime};
 use super::content::{Content, Live, Source, View};
 use super::placement::{Placement, Point, Rect, Size};
 use super::stage::{Done, Part, Stage};
-use super::{PLACEMENT_KEY, web};
+use super::{PLACEMENT_KEY, face};
 use crate::db::Db;
 use crate::desktop::{self, DATA_CHANGED_EVENT, TIMER_CHANGED_EVENT};
 use crate::domain::settings;
@@ -105,7 +105,7 @@ fn run<R: Runtime>(app: &AppHandle<R>, signals: &Receiver<Signal>) {
             Ok(first) => {
                 for signal in std::iter::once(first).chain(signals.try_iter()) {
                     if signal.needs_screens() {
-                        state.stage.see(web::screens(app));
+                        state.stage.see(face::screens(app));
                     }
                     if let Some(done) = state.take(signal) {
                         finish(app, done);
@@ -121,16 +121,11 @@ fn run<R: Runtime>(app: &AppHandle<R>, signals: &Receiver<Signal>) {
         }
         wake = state.open.then(|| {
             let step = state.step(now(), || app.state::<Db>().with(|conn| Source::load(conn)));
-            if let Some(window) = step.window {
-                web::put(app, window);
+            let wake = step.wake;
+            if step.window.is_some() || step.view.is_some() {
+                face::apply(app, step);
             }
-            if step.appear {
-                web::show(app);
-            }
-            if let Some(view) = step.view {
-                web::draw(app, &view);
-            }
-            step.wake
+            wake
         });
     }
 }
@@ -167,13 +162,13 @@ struct State {
 }
 
 /// 这一刻要画面做的事
-struct Step {
+pub struct Step {
     /// 窗口摆到这里
-    window: Option<Rect>,
+    pub window: Option<Rect>,
     /// 第一次摆好了，显示出来
-    appear: bool,
+    pub appear: bool,
     /// 画这个
-    view: Option<View>,
+    pub view: Option<View>,
     /// 下次什么时候醒
     wake: i64,
 }

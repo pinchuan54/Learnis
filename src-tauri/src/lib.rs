@@ -18,6 +18,9 @@ mod error;
 #[cfg(desktop)]
 mod float;
 mod platform;
+// 其他平台还没有原生悬浮窗，那边只有测试用得到全部
+#[cfg_attr(not(windows), allow(dead_code))]
+mod skin;
 mod time;
 
 use tauri::Manager;
@@ -27,6 +30,7 @@ use crate::domain::{Ctx, adjustments, settings};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    platform::refuse_hooks();
     let builder = tauri::Builder::default();
 
     // 单实例必须最先注册：重复打开时直接唤起已有窗口

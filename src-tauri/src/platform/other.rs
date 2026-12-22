@@ -1,9 +1,14 @@
 //! Windows 以外的平台：能用窗口库做到的照做，做不到的给出替代。
 
+use std::rc::Rc;
+
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 
-use super::{CursorAt, Reply};
+use super::{Cursor, CursorAt, Fallible, FloatEvent, Glance, MenuItem, Reply};
 use crate::domain::settings::WindowMaterial;
+use crate::skin::Fonts;
+use crate::skin::draw::{Piece, Round};
+use crate::skin::node::Rect;
 
 /// 读不到最后一次键鼠操作的时间，离开检测不工作
 pub fn last_input_at(_now_ms: i64) -> Option<i64> {
@@ -86,4 +91,81 @@ impl<R: Runtime> FloatHandle<R> {
             && (0.0..f64::from(size.height)).contains(&at.1);
         Some((at, inside))
     }
+}
+
+/// 还没有原生的悬浮窗，一律用网页的。`new` 从不成功，后面这些都不会被调用
+#[allow(dead_code)]
+pub struct FloatWindow(());
+
+impl FloatWindow {
+    pub fn new() -> Fallible<Self> {
+        Err("这个平台还没有原生的悬浮窗".into())
+    }
+    pub fn renew(&mut self) -> Fallible<()> {
+        unreachable!()
+    }
+    pub fn fonts(&self) -> Rc<dyn Fonts> {
+        unreachable!()
+    }
+    pub fn waker(&self) -> Waker {
+        unreachable!()
+    }
+    pub fn now(&self) -> f64 {
+        unreachable!()
+    }
+    pub fn dpr(&self) -> f64 {
+        unreachable!()
+    }
+    pub fn at(&self) -> (f64, f64) {
+        unreachable!()
+    }
+    pub fn size(&self) -> (f64, f64) {
+        unreachable!()
+    }
+    pub fn wait(&mut self, _until: f64) -> Vec<FloatEvent> {
+        unreachable!()
+    }
+    pub fn put(&mut self, _at: (i32, i32), _size: (i32, i32)) {
+        unreachable!()
+    }
+    pub fn show(&self) {
+        unreachable!()
+    }
+    pub fn touchable(&mut self, _body: &Round, _corner: &[[f32; 2]]) {
+        unreachable!()
+    }
+    pub fn draw(&mut self, _pieces: Vec<Piece>, _glance: Glance, _now: f64) -> Fallible<()> {
+        unreachable!()
+    }
+    pub fn describe(&mut self, _time: &str, _name: &str, _at: Rect) {
+        unreachable!()
+    }
+    pub fn cursor(&mut self, _cursor: Cursor) {
+        unreachable!()
+    }
+}
+
+pub struct Waker;
+
+impl Waker {
+    pub fn wake(&self) {}
+}
+
+/// 别的平台不能往进程里装代码
+pub fn refuse_hooks() {}
+
+pub fn mouse() -> Option<(f64, f64)> {
+    None
+}
+
+pub fn dark() -> bool {
+    false
+}
+
+pub fn calm() -> bool {
+    false
+}
+
+pub fn popup_menu(_items: &[MenuItem]) -> Option<String> {
+    None
 }
