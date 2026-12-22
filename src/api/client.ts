@@ -142,8 +142,9 @@ export const api = {
   floatReady: () => call<void>('float_ready'),
   /** 悬浮窗页面量好了自己多大，后端据此摆窗口 */
   fitFloat: (shape: FloatShape) => call<void>('fit_float', { shape }),
-  /** 在悬浮窗上按下左键、按着移动、松手：鼠标在哪由后端自己读 */
-  pressFloat: (part: FloatPart) => call<void>('press_float', { part }),
+  /** 在悬浮窗上按下左键（at 是按在窗口里的哪一点，物理像素）、按着移动、松手：后两样鼠标在哪由后端自己读 */
+  pressFloat: (part: FloatPart, at: { x: number; y: number }) =>
+    call<void>('press_float', { part, at }),
   dragFloat: () => call<void>('drag_float'),
   releaseFloat: (part: FloatPart) => call<void>('release_float', { part }),
   /** v0.3.8 以前存在网页里的悬浮窗位置，交给后端保管 */

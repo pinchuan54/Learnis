@@ -26,7 +26,7 @@ use crate::domain::sessions;
 use crate::domain::settings::{self, Settings};
 use crate::error::AppResult;
 use feed::Signal;
-pub use placement::Placement;
+pub use placement::{Placement, Point};
 pub use stage::{Part, Shape};
 pub use web::{drag, press, release, set_passthrough};
 

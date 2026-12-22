@@ -46,6 +46,7 @@ export function usePress(shape: RefObject<HTMLElement | null>, held: FloatView['
   return (event: PointerEvent) => {
     if (event.button !== 0) return;
     pointer.current = event.pointerId;
-    void api.pressFloat(partOf(event.target));
+    const k = window.devicePixelRatio;
+    void api.pressFloat(partOf(event.target), { x: event.clientX * k, y: event.clientY * k });
   };
 }

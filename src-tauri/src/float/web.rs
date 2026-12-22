@@ -118,15 +118,20 @@ fn cursor<R: Runtime>(app: &AppHandle<R>) -> Option<Point> {
     Some(Point { x: at.x, y: at.y })
 }
 
-/// 在页面的 `part` 上按下了左键。鼠标和窗口在哪都当场读，页面只说按在哪个部件上
-pub fn press<R: Runtime>(app: &AppHandle<R>, part: Part) {
+/// 在页面的 `part` 上按下了左键，`at` 是按在窗口里的哪一点（物理像素）。
+/// 不能等命令到了再读鼠标：甩得快时鼠标已经不在那一点上，抓着的地方就偏了
+pub fn press<R: Runtime>(app: &AppHandle<R>, part: Part, at: Point) {
     let window = app
         .get_webview_window(LABEL)
         .and_then(|window| window.outer_position().ok());
-    if let (Some(cursor), Some(window)) = (cursor(app), window) {
+    if let Some(window) = window {
         let window = Point {
             x: f64::from(window.x),
             y: f64::from(window.y),
+        };
+        let cursor = Point {
+            x: window.x + at.x,
+            y: window.y + at.y,
         };
         feed::send(
             app,
