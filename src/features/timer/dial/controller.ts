@@ -1,5 +1,6 @@
 import type { TimerDisplay } from '../../../api/types';
 import { readout } from '../../../lib/readout';
+import { SAMPLE_MS } from '../../../skin/change';
 import { type Bounds, type EngineMode, FeelEngine } from '../feel/engine';
 import { DAMPED_WHEEL, type DialUnit, type FeelPreset, tickOmega } from '../feel/preset';
 import { roundToward, springStep } from '../feel/spring';
@@ -40,6 +41,8 @@ export interface DialFrame {
   running: boolean;
   /** 带走秒动画的已保存已学（滚动的数字用） */
   learnedShown: number;
+  /** 只剩走秒在滚时，从现在起每 SAMPLE_MS 毫秒 learnedShown 是多少：交给浏览器播，播完前不再逐帧通知 */
+  ahead?: number[];
   /** 连续的已保存已学（指针用） */
   learnedLive: number;
   /** 显示上比已保存的多出来的秒数（已学方向） */
@@ -69,6 +72,10 @@ export interface DialApi {
 
 /** 一轮调整：停手约 5 秒没再碰就结束 */
 const SESSION_MS = 5000;
+/** 交给浏览器播的，提前这么久醒来，换字、换秒前后那几帧自己画，才接得上 */
+const EARLY_MS = 20;
+
+const whole = (seconds: number) => Math.floor(seconds + 1e-6);
 
 /**
  * 计时器拖动的控制器（与 React 无关）。
@@ -88,8 +95,8 @@ export class DialController {
   private sign = 1;
   private pending = 0;
   private queue: Promise<unknown> = Promise.resolve();
-  private shown = { value: 0, vel: 0, ready: false };
-  private lastFrameAt: number | null = null;
+  /** 滚动的数字在 at 这一刻走到哪、多快 */
+  private shown = { value: 0, vel: 0, at: 0 };
   private session = {
     total: 0,
     touched: false,
@@ -147,9 +154,12 @@ export class DialController {
     this.baseAt = s.studiedAt;
     this.running = s.running;
     this.serverDirty = false;
-    if (jump || !this.shown.ready) {
-      this.shown = { value: Math.floor(this.learnedAt(Date.now())), vel: 0, ready: true };
-    }
+    if (jump) this.align(Date.now());
+  }
+
+  /** 滚动的数字直接摆到当前整秒 */
+  private align(t: number): void {
+    this.shown = { value: whole(this.learnedAt(t)), vel: 0, at: t };
   }
 
   /** 本地时钟模型下的今天已学（秒） */
@@ -309,14 +319,9 @@ export class DialController {
     this.visible = visible;
     if (!visible) {
       this.cancelScheduled();
-      this.lastFrameAt = null;
       return;
     }
-    if (this.server && this.shown.ready) {
-      this.shown.value = Math.floor(this.learnedAt(Date.now()) + 1e-6);
-      this.shown.vel = 0;
-    }
-    this.lastFrameAt = null;
+    this.align(Date.now());
     this.wake();
   }
 
@@ -335,7 +340,6 @@ export class DialController {
   stop(): void {
     this.started = false;
     this.cancelScheduled();
-    this.lastFrameAt = null;
   }
 
   private cancelScheduled(): void {
@@ -361,28 +365,22 @@ export class DialController {
   private runFrame(): void {
     this.raf = 0;
     if (!this.started || !this.visible) return;
-    const t = Date.now();
-    const frame = this.tick(t);
-    if (frame) this.schedule(t);
+    const frame = this.tick(Date.now());
+    if (frame) this.schedule(frame);
   }
 
-  private schedule(t: number): void {
+  private schedule({ t, mode, learnedLive: live, learnedShown, ahead }: DialFrame): void {
     if (!this.started || !this.visible) return;
     this.cancelScheduled();
-    const target = Math.floor(this.learnedAt(t) + 1e-6);
-    const springMoving =
-      this.shown.ready &&
-      (Math.abs(this.shown.value - target) >= 1e-4 || Math.abs(this.shown.vel) >= 1e-3);
-    const needsRaf = this.engine.mode !== 'idle' || springMoving || this.subscriberAnimating;
-    if (needsRaf) {
+    const rolling = learnedShown !== whole(live);
+    if (mode !== 'idle' || this.subscriberAnimating || (rolling && !ahead)) {
       this.raf = requestAnimationFrame(() => this.runFrame());
       return;
     }
 
-    let nextDelay = Infinity;
+    let nextDelay = ahead ? (ahead.length - 1) * SAMPLE_MS - EARLY_MS : Infinity;
     if (this.running) {
-      const live = this.learnedAt(t);
-      const nextSecMs = Math.max(16, Math.ceil((Math.floor(live + 1e-6) + 1 - live) * 1000));
+      const nextSecMs = Math.max(16, Math.ceil((whole(live) + 1 - live) * 1000));
       nextDelay = Math.min(nextDelay, nextSecMs);
     }
     if (this.session.touched || this.session.undone) {
@@ -395,7 +393,6 @@ export class DialController {
       nextDelay = Math.min(nextDelay, limitMs);
     }
 
-    this.lastFrameAt = null;
     if (Number.isFinite(nextDelay)) {
       this.wakeTimer = setTimeout(() => {
         this.wakeTimer = null;
@@ -406,31 +403,15 @@ export class DialController {
 
   /** 推进一帧并通知各个表（测试里可以直接调用） */
   tick(t: number): DialFrame | null {
-    const dt =
-      this.lastFrameAt === null ? 0 : Math.min(0.05, Math.max(0, (t - this.lastFrameAt) / 1000));
-    this.lastFrameAt = t;
+    if (!this.server) return null;
     this.engine.step(t);
+    this.roll(t);
     if (this.engine.mode === 'idle') {
       this.owner = null;
       this.part = null;
-      if (this.serverDirty && this.pending === 0) this.applyServer(false);
-    }
-    if (!this.server || !this.shown.ready) return null;
-
-    // 走秒：显示值用弹簧追着已保存的整秒，起步和停下都是柔和的
-    const target = Math.floor(this.learnedAt(t) + 1e-6);
-    const omega = tickOmega(this.engine.preset);
-    if (!this.rolling || !Number.isFinite(omega)) {
-      this.shown.value = target;
-      this.shown.vel = 0;
-    } else {
-      const [x, v] = springStep(this.shown.value - target, this.shown.vel, omega, dt);
-      if (Math.abs(x) < 1e-4 && Math.abs(v) < 1e-3) {
-        this.shown.value = target;
-        this.shown.vel = 0;
-      } else {
-        this.shown.value = target + x;
-        this.shown.vel = v;
+      if (this.serverDirty && this.pending === 0) {
+        this.applyServer(false);
+        this.roll(t);
       }
     }
 
@@ -441,6 +422,7 @@ export class DialController {
       targetSeconds: this.server.targetSeconds,
       running: this.running || this.wasRunning,
       learnedShown: this.shown.value,
+      ahead: this.foresee(t),
       learnedLive: this.learnedAt(t),
       offset: this.engine.offset,
       mode: this.engine.mode,
@@ -456,6 +438,40 @@ export class DialController {
     }
     this.subscriberAnimating = animating;
     return frame;
+  }
+
+  /** 走秒：滚动的数字用弹簧追着已保存的整秒，起步和停下都是柔和的。滚到哪只看时间，和多久画一帧无关 */
+  private roll(t: number): void {
+    const omega = tickOmega(this.engine.preset);
+    if (!this.rolling || !Number.isFinite(omega)) return this.align(t);
+    const { value, vel, at } = this.shown;
+    const live = this.learnedAt(t);
+    const target = whole(live);
+    const dt = Math.max(0, t - at) / 1000;
+    // 这一段里跨过了整秒：跨过之前追的是上一个整秒
+    const crossed = whole(this.learnedAt(at)) < target;
+    const since = crossed ? Math.min(dt, Math.max(0, live - target)) : dt;
+    const [y, u] = springStep(value - target + 1, vel, omega, dt - since);
+    const [x, v] = springStep(y - 1, u, omega, since);
+    if (Math.abs(x) < 1e-4 && Math.abs(v) < 1e-3) this.align(t);
+    else this.shown = { value: target + x, vel: v, at: t };
+  }
+
+  /** 只剩走秒在滚时，算出接下来滚到哪，到下一个整秒或下一次换字为止；太短的不给，照常一帧一帧画 */
+  private foresee(t: number): number[] | undefined {
+    const { value, vel } = this.shown;
+    const live = this.learnedAt(t);
+    const target = whole(live);
+    if (this.engine.mode !== 'idle' || value === target) return undefined;
+    const omega = tickOmega(this.engine.preset);
+    const until = this.running ? (target + 1 - live) * 1000 : 1000;
+    const ahead = [value];
+    while (ahead.length * SAMPLE_MS <= until) {
+      const [x] = springStep(value - target, vel, omega, (ahead.length * SAMPLE_MS) / 1000);
+      if (Math.floor(target + x) !== Math.floor(value)) break;
+      ahead.push(target + x);
+    }
+    return ahead.length * SAMPLE_MS > 4 * EARLY_MS ? ahead : undefined;
   }
 
   private badge(t: number): BadgeState {
