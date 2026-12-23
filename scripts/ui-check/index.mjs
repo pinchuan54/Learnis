@@ -6,9 +6,9 @@
 //   npm run check:ui -- <旧> <新>
 //   npm run check:ui -- --only=悬浮窗    只看名字里有这些字的场景
 //
-// 要看哪些画面在 scenes.ts，一行一个；假数据在 backend.ts。需要 Node 22.18 以上。
+// 要看哪些画面在 scenes.ts，一行一个，skins/ 里的皮肤自动列进来；假数据在 backend.ts。需要 Node 22.18 以上。
 
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { pageScript, ROOT, serve, sourceOf, TARGET } from './build.mjs';
 import { comparePixels } from './compare.mjs';
 import { launch, shoot, within } from './edge.mjs';
-import { scenes } from './scenes.ts';
+import { scenesOf } from './scenes.ts';
 
 const DIFF = join(TARGET, 'diff');
 /** 同时开几个浏览器。一个浏览器里的页面共用一条画图线程，多开页面不会更快 */
@@ -27,7 +27,10 @@ const { values, positionals } = parseArgs({
   options: { only: { type: 'string', default: '' } },
 });
 const refs = [positionals[0] ?? 'main', positionals[1] ?? ROOT];
-const queue = scenes.filter((scene) => scene.name.includes(values.only));
+const skins = readdirSync(join(ROOT, 'skins'))
+  .filter((file) => file.endsWith('.json'))
+  .map((file) => [file.slice(0, -5), JSON.parse(readFileSync(join(ROOT, 'skins', file), 'utf8'))]);
+const queue = scenesOf(skins).filter((scene) => scene.name.includes(values.only));
 
 async function main() {
   const total = queue.length;
