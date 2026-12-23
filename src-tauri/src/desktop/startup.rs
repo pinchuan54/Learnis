@@ -27,13 +27,22 @@ pub const AUTOSTART_ARG: &str = "--autostart";
 /// 「下次启动显示窗口」记号文件，放在应用数据目录
 const SHOW_ONCE_FILE: &str = "show-window-on-next-start";
 
-/// 开机自启插件。开发版用另一个启动项名称，调试时不会覆盖正式版的登记。
-pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
-    let name = if cfg!(debug_assertions) {
-        "Learnis Dev"
-    } else {
+/// 正式版的应用标识，和 `tauri.conf.json` 里的一样
+const OFFICIAL_ID: &str = "io.github.pinchuan54.learnis";
+
+/// 启动项的名字。登记的是程序路径、每次启动都会更新，
+/// 开发版和换了标识的测试版要用另一个名字，不然打开一次就把正式版的登记改成了自己。
+fn entry_name(identifier: &str, debug: bool) -> &'static str {
+    if identifier == OFFICIAL_ID && !debug {
         "Learnis"
-    };
+    } else {
+        "Learnis Dev"
+    }
+}
+
+/// 开机自启插件
+pub fn plugin<R: Runtime>(app: &AppHandle<R>) -> TauriPlugin<R> {
+    let name = entry_name(&app.config().identifier, cfg!(debug_assertions));
     tauri_plugin_autostart::Builder::new()
         .app_name(name)
         .arg(AUTOSTART_ARG)
@@ -122,7 +131,17 @@ fn show_once_path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::start_hidden;
+    use super::{OFFICIAL_ID, entry_name, start_hidden};
+
+    #[test]
+    fn only_the_released_app_owns_the_startup_entry() {
+        let config = include_str!("../../tauri.conf.json");
+        assert!(config.contains(&format!("\"identifier\": \"{OFFICIAL_ID}\"")));
+        assert_eq!(entry_name(OFFICIAL_ID, false), "Learnis");
+        assert_ne!(entry_name(OFFICIAL_ID, true), "Learnis");
+        let renamed = format!("{OFFICIAL_ID}.test");
+        assert_ne!(entry_name(&renamed, false), "Learnis");
+    }
 
     #[test]
     fn only_silent_autostart_stays_in_tray() {
