@@ -502,18 +502,74 @@ mod tests {
         }
     }
 
+    /// 三种形态收起、展开时多大。每一格数字的宽往上取整到 1/64
     #[test]
-    fn opening_makes_room_for_the_button() {
-        let mut player = player(named("minimal").unwrap());
+    fn every_form_knows_its_size() {
+        // 两头 11 + 12，圆点 8，隔 7，七格数字；展开时圆点变成 22 的按钮，左边少留 7
+        let minimal = 11.0 + 8.0 + 7.0 + 7.0 * 6.875 + 12.0;
+        // 两头各 5，三张牌两边各留 4，隔 3；展开时多一个 22 的按钮，隔 5
+        let flip = 10.0 + (8.0 + 7.359_375) + 2.0 * (3.0 + 8.0 + 14.703_125);
+        for (name, closed, opened, height, radius) in [
+            ("minimal", minimal, minimal + 7.0, 32.0, 16.0),
+            ("flip", flip, flip + 27.0, 34.0, 10.0),
+            ("dial", 56.0, 56.0, 56.0, 28.0),
+        ] {
+            let mut player = player(named(name).unwrap());
+            player.update(reading("54", true), 0.0);
+            for (open, width) in [("false", closed), ("true", opened)] {
+                let size = player.size(&[("open", open)]);
+                assert!((size.width - width).abs() < 0.01, "{name}：{size:?}");
+                assert_eq!((size.height, size.radius), (height, radius), "{name}");
+            }
+        }
+    }
+
+    /// 文字自己的留白算进宽里，字从留白后面排起
+    #[test]
+    fn text_starts_after_its_padding() {
+        let skin = json!({
+            "format": 1, "name": "留白", "font": { "family": "display", "weight": 600 }, "colors": {},
+            "timings": { "look": [0.3, "ease"], "move": [0.3, "ease"] },
+            "root": { "text": { "size": 20, "words": ":" }, "pad": [6, 3] }
+        });
+        let mut player = player(Skin::read(&skin.to_string()).unwrap());
         player.update(reading("54", true), 0.0);
-        // 两头 11 + 12，圆点 8，隔 7；七个字各 7 宽、字距 -0.14，每格往上取整到 1/64
-        let closed = player.size(&[]);
-        let wide = 11.0 + 8.0 + 7.0 + 7.0 * 6.875 + 12.0;
-        assert!((closed.width - wide).abs() < 0.01, "{closed:?}");
-        assert_eq!((closed.height, closed.radius), (32.0, 16.0));
-        // 左边少留 7，圆点变成 22 的按钮
-        let open = player.size(&[("open", "true")]);
-        assert!((open.width - closed.width - 7.0).abs() < 0.01, "{open:?}");
+        let frame = player.still(0.0);
+        assert_eq!(frame.body.rect.w, 6.0 + 10.0 + 3.0);
+        let [Draw::Glyph { at, .. }] = picture(&frame.pieces) else {
+            panic!("只有一个字：{:?}", frame.pieces);
+        };
+        assert_eq!(at[0], frame.body.rect.x + 6.0);
+    }
+
+    /// 窗口只露出一角时，和整张画好再裁下来一样：图形、描边、投影都只算露出来的那部分
+    #[test]
+    fn a_corner_looks_like_the_whole() {
+        let skin = json!({
+            "format": 1, "name": "角", "font": { "family": "display", "weight": 600 }, "colors": {},
+            "shadows": { "soft": [[3, 5, 12, 0, "#000000 50%"], [0, 1, 3, 0, "#000000 35%"]] },
+            "timings": { "look": [0.3, "ease"], "move": [0.3, "ease"] },
+            "root": {
+                "width": 80, "height": 80, "box": 80, "path": "M10 8L70 20L30 70Z",
+                "fill": "#ff9f0a", "stroke": "#0a84ff", "thick": 5, "shadow": "soft"
+            }
+        });
+        let mut player = player(Skin::read(&skin.to_string()).unwrap());
+        player.update(reading("54", true), 0.0);
+        let frame = player.still(0.0);
+        let painter = Painter::new(Rc::new(Blocks));
+        // 右上角在 (220, 20)
+        let area = |x, y, w, h| Rect { x, y, w, h };
+        let whole = painter.picture(picture(&frame.pieces), area(100.0, 0.0, 160.0, 140.0));
+        let corner = painter.picture(picture(&frame.pieces), area(150.0, 40.0, 30.0, 25.0));
+        assert_eq!((corner.w, corner.h), (30, 25));
+        let [right, down] = [corner.x - whole.x, corner.y - whole.y].map(|v| v as usize);
+        for (i, px) in corner.px.iter().enumerate() {
+            let (x, y) = (right + i % corner.w, down + i / corner.w);
+            for (a, b) in px.iter().zip(whole.px[y * whole.w + x]) {
+                assert!((a - b).abs() < 1e-4, "({x}, {y})：{a} {b}");
+            }
+        }
     }
 
     #[test]
@@ -585,6 +641,50 @@ mod tests {
         };
         assert_eq!(area.rect, want);
         assert_eq!(player.still(0.0).taps, frame.taps);
+    }
+
+    /// 重复的刻度画几格宽、几行高，和 Edge 一样（各种缩放下量出来的）
+    #[test]
+    fn ticks_are_as_big_as_in_the_browser() {
+        let skin = json!({
+            "format": 1, "name": "刻度", "font": { "family": "display", "weight": 600 }, "colors": {},
+            "timings": { "look": [0.3, "ease"], "move": [0.3, "ease"] },
+            "root": {
+                "width": 80, "height": 80,
+                "children": [
+                    { "width": 1, "height": 3, "bottom": 0, "fill": "#ffffff", "repeat": { "x": -4 } }
+                ]
+            }
+        });
+        // 正好是一半的，宽舍去；高看底边落在哪
+        for (k, top, size) in [
+            (1.0, 20.0, (1.0, 3.0)),
+            (1.25, 20.0, (1.0, 4.0)),
+            (1.5, 20.0, (1.0, 4.0)),
+            (1.5, 20.6, (1.0, 5.0)),
+            (1.75, 20.0, (2.0, 5.0)),
+            (2.0, 20.0, (2.0, 6.0)),
+            (2.25, 20.0, (2.0, 7.0)),
+        ] {
+            let mut player = player(Skin::read(&skin.to_string()).unwrap());
+            player.place(View {
+                k,
+                at: [320.4, top],
+                ..player.view
+            });
+            player.update(reading("54", true), 0.0);
+            let frame = player.still(0.0);
+            let [_, Draw::Box(tick, _), ..] = picture(&frame.pieces) else {
+                panic!("第一个是最右边那根，可能被切掉一截，看第二个");
+            };
+            assert_eq!((tick.rect.w, tick.rect.h), size, "{k} 倍");
+            // 从取整后的左边算起
+            let left = (320.4 - 80.0 * k).round();
+            assert!(
+                (tick.rect.x - left - 75.0 * k).abs() < 1e-3,
+                "{k} 倍：{tick:?}"
+            );
+        }
     }
 
     #[test]

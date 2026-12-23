@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use super::Fonts;
@@ -41,6 +42,17 @@ fn whole(r: Rect) -> (i32, i32, usize, usize) {
     )
 }
 
+/// `area` 盖到 `all` 里的哪几列、哪几行。小数加减会差一点点，所以两头都用整数卡住
+fn cells(area: Rect, all: Rect) -> [Range<i32>; 2] {
+    let side = |from: f32, to: f32, low: f32, high: f32| {
+        from.floor().max(low) as i32..to.ceil().min(high) as i32
+    };
+    [
+        side(area.x, area.right(), all.x, all.right()),
+        side(area.y, area.bottom(), all.y, all.bottom()),
+    ]
+}
+
 impl Canvas {
     pub fn new(area: Rect) -> Self {
         let (x, y, w, h) = whole(area);
@@ -64,10 +76,10 @@ impl Canvas {
 
     /// `area` 里的每个像素叠上 `color(中心的横坐标, 纵坐标)`
     fn blend(&mut self, area: Rect, color: impl Fn(f32, f32) -> Rgba) {
-        let (x, y, w, h) = whole(area.intersect(self.area()));
-        for py in y..y + h as i32 {
+        let [columns, rows] = cells(area, self.area());
+        for py in rows {
             let row = (py - self.y) as usize * self.w;
-            for px in x..x + w as i32 {
+            for px in columns.clone() {
                 let c = color(px as f32 + 0.5, py as f32 + 0.5);
                 if c[3] > 0.0 {
                     let at = &mut self.px[row + (px - self.x) as usize];
@@ -156,16 +168,17 @@ impl Gray {
             .collect();
         let sum: f32 = raw.iter().sum();
         for step in [1, self.w] {
-            let src = std::mem::replace(&mut self.a, vec![0.0; self.w * self.h]);
-            // 整块错开几格再乘再加，编译器能一次算好几个；左右两边都是空的，串到上下行也还是 0
-            for (i, weight) in raw.iter().enumerate() {
+            let all = self.a.len();
+            let src = std::mem::replace(&mut self.a, vec![0.0; all]);
+            // 整块错开几格再乘再加，编译器能一次算好几个；左右两边不是空的，就是留出来不用的，串到上下行也不要紧
+            for (i, weight) in raw.iter().map(|weight| weight / sum).enumerate() {
                 let (ahead, behind) = (
-                    (i * step).saturating_sub(reach * step),
-                    (reach * step).saturating_sub(i * step),
+                    (i * step).saturating_sub(reach * step).min(all),
+                    (reach * step).saturating_sub(i * step).min(all),
                 );
-                let len = src.len().saturating_sub(ahead.max(behind));
+                let len = all - ahead.max(behind);
                 for (to, from) in self.a[behind..][..len].iter_mut().zip(&src[ahead..][..len]) {
-                    *to += from * weight / sum;
+                    *to += from * weight;
                 }
             }
         }
@@ -274,7 +287,10 @@ fn area(lines: &[Line]) -> Gray {
                 let i = y as usize * w + x as usize;
                 let part = (y1 - y0) * (x - x.floor());
                 out.a[i] += y1 - y0 - part;
-                out.a[i + 1] += part;
+                // 正好在右下角的一点，后面没有格子了
+                if let Some(next) = out.a.get_mut(i + 1) {
+                    *next += part;
+                }
             }
         }
     }
@@ -288,9 +304,9 @@ fn area(lines: &[Line]) -> Gray {
     out
 }
 
-/// 描边：每个像素看离它最近的那一段
-fn stroke(lines: &[Line], thick: f32, round: bool) -> Gray {
-    let mut out = Gray::new(bounds(lines).grow(thick / 2.0 + 1.0));
+/// 描边：`canvas` 里的每个像素看离它最近的那一段
+fn stroke(lines: &[Line], thick: f32, round: bool, canvas: Rect) -> Gray {
+    let mut out = Gray::new(bounds(lines).grow(thick / 2.0 + 1.0).intersect(canvas));
     let mut near = vec![f32::MAX; out.a.len()];
     for line in lines {
         let count = line.points.len();
@@ -311,16 +327,14 @@ fn stroke(lines: &[Line], thick: f32, round: bool) -> Gray {
                 (1.0, 0.0)
             };
             let flat = |end: usize| !round && !line.closed && i == end;
-            let (x, y, w, h) = whole(
-                bounds(&[Line {
-                    points: vec![a, b],
-                    closed: false,
-                }])
-                .grow(thick / 2.0 + 1.0)
-                .intersect(out.area()),
-            );
-            for py in y..y + h as i32 {
-                for px in x..x + w as i32 {
+            let ends = Line {
+                points: vec![a, b],
+                closed: false,
+            };
+            let near_it = bounds(&[ends]).grow(thick / 2.0 + 1.0);
+            let [columns, rows] = cells(near_it, out.area());
+            for py in rows {
+                for px in columns.clone() {
                     let (dx, dy) = (px as f32 + 0.5 - a[0], py as f32 + 0.5 - a[1]);
                     let (along, across) = (dx * ux + dy * uy, (dx * uy - dy * ux).abs());
                     let past = (-along).max(along - size).max(0.0);
@@ -467,12 +481,14 @@ impl Painter {
             Draw::Drop {
                 of, shift, sigma, ..
             } => {
-                let r = self.bounds(of).grow(sigma * 3.0 + 1.0);
-                Rect {
+                let own = self.bounds(of);
+                let r = own.grow(sigma * 3.0 + 1.0);
+                let r = Rect {
                     x: r.x + shift[0],
                     y: r.y + shift[1],
                     ..r
-                }
+                };
+                r.union(own)
             }
             Draw::Arc {
                 center: [x, y],
@@ -562,13 +578,20 @@ impl Painter {
                 shift,
                 sigma,
                 color,
+                whole,
             } => {
-                let mut shape = Canvas::new(self.bounds(of));
+                // 只算画布附近的：模糊要往外多看 3 倍 sigma，还有挪开的那些
+                let near = canvas.area().grow(sigma * 3.0 + 1.0).intersect(area_of);
+                let far = shift[0].abs().max(shift[1].abs()) + 1.0;
+                let mut shape = Canvas::new(self.bounds(of).intersect(near.grow(far)));
                 self.all(of, &mut shape);
-                let mut gray =
-                    Gray::fill(area_of, |x, y| shape.sample(x - shift[0], y - shift[1])[3]);
+                let mut gray = Gray::fill(near, |x, y| shape.sample(x - shift[0], y - shift[1])[3]);
                 gray.blur(*sigma);
                 canvas.blend(area_of, |x, y| fade(*color, gray.at(x, y)));
+                if *whole {
+                    let own = |x: f32, y: f32| shape.at(x.floor() as i32, y.floor() as i32);
+                    canvas.blend(shape.area(), own);
+                }
             }
             Draw::Arc {
                 center,
@@ -591,7 +614,7 @@ impl Painter {
                 round,
                 color,
             } => {
-                let gray = stroke(lines, *thick, *round);
+                let gray = stroke(lines, *thick, *round, canvas.area());
                 canvas.blend(area_of, |x, y| fade(*color, gray.at(x, y)));
             }
             Draw::Glyph {
@@ -696,8 +719,9 @@ impl Painter {
         if group.angle.abs() >= 90.0 {
             return;
         }
-        // 绕中间那条横轴翻，从 depth 远的地方看过来：反过来算每个像素看到的是原图的哪里
-        let ((sin, cos), depth) = (group.angle.to_radians().sin_cos(), group.depth);
+        // 绕中间那条横轴翻，从 depth 远的地方看过来（没写就是很远）：反过来算每个像素看到的是原图的哪里
+        let (sin, cos) = group.angle.to_radians().sin_cos();
+        let depth = if group.depth > 0.0 { group.depth } else { 1e6 };
         let [cx, cy] = group.center;
         canvas.blend(area, |x, y| {
             let sy = y - cy;
@@ -736,6 +760,28 @@ mod tests {
         };
         let want = ((21.7 - 1.3) * (17.9 - 2.1) - (8.4 - 1.3) * (5.2 - 2.1)) / 2.0;
         assert!((total(&area(&[line])) - want).abs() < 0.01);
+        // 右下角正好在整像素上，那里还停着一段长度是 0 的
+        let line = Line {
+            points: vec![[5.0, 1.0], [5.0, 5.0], [5.0, 5.0], [1.0, 5.0]],
+            closed: true,
+        };
+        assert_eq!(total(&area(&[line])), 8.0);
+    }
+
+    /// 小数加减差一点点时，也不会画到画布外面去
+    #[test]
+    fn edges_never_leave_the_canvas() {
+        let all = |from: f32, size: f32| Rect {
+            x: from,
+            y: from,
+            w: size,
+            h: size,
+        };
+        for i in 0..200 {
+            let mut canvas = Canvas::new(all(-60.0, 100.0));
+            canvas.blend(all(-50.0 + i as f32 * 0.0137, 500.0), |_, _| [1.0; 4]);
+            assert_eq!(canvas.px[canvas.px.len() - 1], [1.0; 4]);
+        }
     }
 
     #[test]
@@ -744,9 +790,14 @@ mod tests {
             points: vec![[5.0, 5.0], [25.0, 20.0]],
             closed: false,
         };
-        let flat = total(&stroke(std::slice::from_ref(&line), 3.0, false));
+        let canvas = Rect {
+            w: 40.0,
+            h: 40.0,
+            ..Rect::default()
+        };
+        let flat = total(&stroke(std::slice::from_ref(&line), 3.0, false, canvas));
         assert!((flat - 75.0).abs() < 1.0, "{flat}");
-        let round = total(&stroke(&[line], 3.0, true));
+        let round = total(&stroke(&[line], 3.0, true, canvas));
         assert!((round - 75.0 - 7.07).abs() < 1.0, "{round}");
     }
 
