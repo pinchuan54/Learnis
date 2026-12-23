@@ -3,7 +3,7 @@
  * 约定：日期为 `YYYY-MM-DD` 字符串，时间点为 UTC 毫秒，计划时长以分钟计，学习时长以秒计。
  */
 
-import type { Reading } from '../skin/format';
+import type { OptionValue, Reading } from '../skin/format';
 
 /** 计划颜色名，前端映射到具体色值 */
 export type PlanColor =
@@ -207,7 +207,6 @@ export interface Clock {
 }
 
 export type ShortfallDefault = 'suspend' | 'spread' | 'nextDay';
-export type TimerStyle = 'digital' | 'analog';
 export type TimerDisplay = 'countDown' | 'countUp';
 
 export interface Settings {
@@ -216,7 +215,8 @@ export interface Settings {
   shortfallDefault: ShortfallDefault;
   /** 倒计时归零（今天的目标学完）时提醒，由用户选择继续或暂停；计时从不自动停下 */
   countdownReminder: boolean;
-  timerStyle: TimerStyle;
+  /** 主窗口的计时器用哪个皮肤（skins/ 里的文件名） */
+  timerStyle: string;
   timerDisplay: TimerDisplay;
   toggleHotkey: string;
   closeToTray: boolean;
@@ -238,17 +238,13 @@ export interface Settings {
   floatAuto: boolean;
   /** 显示 / 隐藏悬浮窗的全局快捷键 */
   floatHotkey: string;
-  floatForm: FloatForm;
-  floatFlow: FloatFlow;
-  /** 极简、小圆表显示今天的进度 */
-  floatProgress: boolean;
-  /** 翻页底部的进度细线（单独设置，默认不显示） */
-  floatFlipProgress: boolean;
+  /** 悬浮窗用哪个皮肤 */
+  floatForm: string;
+  /** 皮肤自己的选项，按名字存；没存过的用皮肤里写的默认值 */
+  skinOptions: Record<string, OptionValue>;
   floatSkin: FloatSkin;
   /** 悬浮窗大小，百分比（80 ~ 200） */
   floatScale: number;
-  /** 开始 / 暂停按钮一直显示（极简、翻页） */
-  floatPinButton: boolean;
   /** 悬停时显示拖角（在贴边方向的对角） */
   floatGrip: boolean;
   /** 鼠标离开一会儿后变成半透明 */
@@ -262,12 +258,6 @@ export interface Settings {
 
 /** 主窗口的系统材质：Mica 取桌面壁纸的颜色，Acrylic 模糊窗口后面的内容 */
 export type WindowMaterial = 'mica' | 'acrylic' | 'none';
-
-/** 悬浮窗形态：极简 / 翻页 / 小圆表 */
-export type FloatForm = 'minimal' | 'flip' | 'dial';
-
-/** 悬浮窗的时间流逝感：刻度带 / 分钟线 / 秒脉搏 / 不显示 */
-export type FloatFlow = 'ruler' | 'minuteLine' | 'pulse' | 'none';
 
 /** 悬浮窗配色：白 / 黑 / 跟随系统（和 Learnis 的外观分开设置） */
 export type FloatSkin = 'light' | 'dark' | 'system';
@@ -287,14 +277,9 @@ export type FloatPart = 'toggle' | 'grip' | 'body';
 /** 后端推给悬浮窗页面的一份内容（Rust 端 float::content::View） */
 export interface FloatView {
   reading: Reading;
-  skin: FloatForm;
-  options: {
-    flow: FloatFlow;
-    /** 显示今天的进度 */
-    today: boolean;
-    /** 开始 / 暂停按钮一直显示 */
-    pin: boolean;
-  };
+  skin: string;
+  /** 皮肤自己的选项现在各是什么 */
+  options: Record<string, OptionValue>;
   dark: boolean;
   /** 横竖各贴着屏幕哪一头（左、上是 start），没贴边是 null；窗口里靠那边对齐 */
   ax: FloatEdge | null;

@@ -8,7 +8,7 @@ use std::thread;
 
 use tauri::{AppHandle, Runtime};
 
-use super::content::{View, name};
+use super::content::View;
 use super::feed::{self, Signal, Step};
 use super::grip::Grip;
 use super::placement::{Edge, Placement, Point, Size};
@@ -210,8 +210,8 @@ impl<R: Runtime> Runner<R> {
         };
         let player = &mut scene.player;
         player.dark(view.look.dark, now);
-        for (name, value) in view.look.options.each() {
-            player.set(name, &value, now);
+        for (name, value) in &view.look.options {
+            player.set(name, &skin::text(value), now);
         }
         // 真的拖起来了，按钮就不再是按下的样子
         if view.pose.held.is_some() {
@@ -235,7 +235,7 @@ impl<R: Runtime> Runner<R> {
 
     /// 换了皮肤：从头开始
     fn scene(&self, view: &View) -> Option<Scene> {
-        let skin = skin::named(&name(view.look.skin))?;
+        let skin = skin::named(view.look.skin)?;
         let mut player = Player::new(
             skin,
             view.look.dark,

@@ -1,14 +1,26 @@
 {
   "format": 1,
   "name": "小圆表",
+  "order": 3,
+  "float": true,
   "font": { "family": "display", "weight": 600, "spacing": -0.01 },
   "options": {
     "flow": {
       "label": "时间流逝感",
+      "hint": "一直在动、表示时间在走的部分",
       "default": "ruler",
-      "choices": ["ruler", "minuteLine", "pulse", "none"]
+      "choices": [
+        ["ruler", "刻度带"],
+        ["minuteLine", "分钟线"],
+        ["pulse", "秒脉搏"],
+        ["none", "不显示"]
+      ]
     },
-    "today": { "label": "显示今天的进度", "default": true }
+    "today": {
+      "label": "显示今天的进度",
+      "hint": "外圈的进度环；正计时亮走过的，倒计时亮还剩的",
+      "default": true
+    }
   },
   "colors": {
     "bg": { "light": "#ffffff", "dark": "#1d1d1f" },

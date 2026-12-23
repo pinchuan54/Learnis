@@ -116,7 +116,7 @@ describe('循环动画的钟', () => {
 describe.each(Object.entries(SKINS))('皮肤 %s', (_, skin) => {
   const options = Object.entries(skin.options ?? {}).map(([key, o]) => ({
     key,
-    values: o.choices ?? [true, false],
+    values: o.choices?.map(([value]) => value) ?? [true, false],
   }));
   const base = { open: false, pressed: false, grab: '', ...facts(reading) };
   const states: State[] = [
@@ -148,6 +148,10 @@ describe.each(Object.entries(SKINS))('皮肤 %s', (_, skin) => {
     if (look.shadow) expect(skin.shadows).toHaveProperty(look.shadow);
     for (const child of layer.children ?? []) visit(child, state);
   };
+  it('写明了能用在哪，选项的默认值能选', () => {
+    expect(skin.main ?? skin.float).toBeTruthy();
+    for (const { key, values } of options) expect(values).toContain(skin.options![key].default);
+  });
   it(`${states.length} 种状态`, () => {
     const root = expand(skin, skin.root);
     for (const state of states) visit(root, state);

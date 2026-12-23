@@ -1,9 +1,11 @@
 //! 应用设置：整体以 JSON 保存，新增字段有默认值，旧数据可以直接读取。
 
+use std::collections::BTreeMap;
+
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::error::{AppError, AppResult};
 use crate::time::{SYSTEM_TIMEZONE, validate_timezone};
@@ -23,17 +25,6 @@ pub enum ShortfallDefault {
     NextDay,
 }
 
-/// 计时器外观
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum TimerStyle {
-    /// 电子计时器
-    #[default]
-    Digital,
-    /// 物理小秒表
-    Analog,
-}
-
 /// 计时器默认显示方式
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -43,33 +34,6 @@ pub enum TimerDisplay {
     CountDown,
     /// 正计时：今天已学
     CountUp,
-}
-
-/// 悬浮窗形态
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum FloatForm {
-    /// 圆点 + 时间，底色是今天的进度
-    #[default]
-    Minimal,
-    /// 时、分、秒三张翻页小牌
-    Flip,
-    /// 小圆表：外圈进度环，中间时:分和小秒
-    Dial,
-}
-
-/// 悬浮窗的「时间流逝感」：一直在动、表示时间在走的短尺度元素
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum FloatFlow {
-    /// 刻度带（小圆表上是刻度盘）
-    #[default]
-    Ruler,
-    /// 分钟线：一分钟画满一次
-    MinuteLine,
-    /// 秒脉搏：每秒轻轻跳一下
-    Pulse,
-    None,
 }
 
 /// 悬浮窗配色：单独设置，和 Learnis 主程序的外观无关
@@ -109,7 +73,8 @@ pub struct Settings {
     /// 倒计时归零（今天的目标学完）时提醒，由用户选择继续或暂停；计时从不自动停下。
     /// 取代旧版的 `countdownEnd`（自动暂停 / 继续计时），旧数据里的该字段读取时忽略。
     pub countdown_reminder: bool,
-    pub timer_style: TimerStyle,
+    /// 主窗口的计时器用哪个皮肤（`skins/` 里的文件名）。没有这个皮肤时由用它的地方换成第一个
+    pub timer_style: String,
     pub timer_display: TimerDisplay,
     /// 开始 / 暂停计时的全局快捷键
     pub toggle_hotkey: String,
@@ -133,17 +98,13 @@ pub struct Settings {
     pub float_auto: bool,
     /// 显示 / 隐藏悬浮窗的全局快捷键
     pub float_hotkey: String,
-    pub float_form: FloatForm,
-    pub float_flow: FloatFlow,
-    /// 极简、小圆表显示今天的进度（底色 / 进度环）
-    pub float_progress: bool,
-    /// 翻页底部的进度细线（单独设置，默认不显示）
-    pub float_flip_progress: bool,
+    /// 悬浮窗用哪个皮肤
+    pub float_form: String,
+    /// 皮肤自己的选项，按名字存；没存过的用皮肤里写的默认值
+    pub skin_options: BTreeMap<String, Value>,
     pub float_skin: FloatSkin,
     /// 悬浮窗大小，百分比
     pub float_scale: i64,
-    /// 开始 / 暂停按钮一直显示（极简、翻页）
-    pub float_pin_button: bool,
     /// 悬停时显示拖角（在贴边方向的对角），拖它缩放
     pub float_grip: bool,
     /// 鼠标离开一会儿后变成半透明
@@ -161,7 +122,7 @@ impl Default for Settings {
             timezone: SYSTEM_TIMEZONE.into(),
             shortfall_default: ShortfallDefault::default(),
             countdown_reminder: true,
-            timer_style: TimerStyle::default(),
+            timer_style: "digital".into(),
             timer_display: TimerDisplay::default(),
             toggle_hotkey: "Ctrl+Shift+F12".into(),
             close_to_tray: true,
@@ -174,13 +135,10 @@ impl Default for Settings {
             show_app_name: true,
             float_auto: true,
             float_hotkey: "Ctrl+Shift+F11".into(),
-            float_form: FloatForm::default(),
-            float_flow: FloatFlow::default(),
-            float_progress: true,
-            float_flip_progress: false,
+            float_form: "minimal".into(),
+            skin_options: BTreeMap::new(),
             float_skin: FloatSkin::default(),
             float_scale: 100,
-            float_pin_button: false,
             float_grip: false,
             float_dim: false,
             float_locked: false,
@@ -241,12 +199,26 @@ pub fn save<T: Serialize>(conn: &Connection, key: &str, value: &T) -> AppResult<
     Ok(())
 }
 
+/// v0.3.8 及以前，皮肤的选项各占一项设置
+const OLD_OPTIONS: [(&str, &str); 4] = [
+    ("floatFlow", "flow"),
+    ("floatProgress", "today"),
+    ("floatFlipProgress", "line"),
+    ("floatPinButton", "pin"),
+];
+
 /// 读取设置；尚未保存过或内容损坏时返回默认值
 pub fn get(conn: &Connection) -> AppResult<Settings> {
-    Ok(load(conn, SETTINGS_KEY)?.unwrap_or_default())
+    let mut stored: Map<String, Value> = load(conn, SETTINGS_KEY)?.unwrap_or_default();
+    if !stored.contains_key("skinOptions") {
+        let old = |(old, new): (&str, &str)| Some((new.to_owned(), stored.get(old)?.clone()));
+        let options: Map<_, _> = OLD_OPTIONS.into_iter().filter_map(old).collect();
+        stored.insert("skinOptions".into(), options.into());
+    }
+    Ok(serde_json::from_value(stored.into()).unwrap_or_default())
 }
 
-/// 按字段合并更新：`patch` 中出现的字段覆盖原值
+/// 按字段合并更新：`patch` 中出现的字段覆盖原值，皮肤的选项一项一项合并
 pub fn update(conn: &Connection, patch: &Value) -> AppResult<Settings> {
     let Value::Object(patch) = patch else {
         return Err(AppError::invalid("设置格式不正确"));
@@ -257,10 +229,11 @@ pub fn update(conn: &Connection, patch: &Value) -> AppResult<Settings> {
         return Err(AppError::Internal("设置序列化结果不是对象".into()));
     };
     for (key, value) in patch {
-        if !fields.contains_key(key) {
-            return Err(AppError::invalid(format!("未知的设置项：{key}")));
+        match (fields.get_mut(key), value) {
+            (Some(Value::Object(old)), Value::Object(new)) => old.extend(new.clone()),
+            (Some(old), new) => *old = new.clone(),
+            (None, _) => return Err(AppError::invalid(format!("未知的设置项：{key}"))),
         }
-        fields.insert(key.clone(), value.clone());
     }
     let settings: Settings = serde_json::from_value(merged)
         .map_err(|err| AppError::invalid(format!("设置值不正确：{err}")))?;
@@ -290,7 +263,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(updated.timezone, "Asia/Shanghai");
-        assert_eq!(updated.timer_style, TimerStyle::Analog);
+        assert_eq!(updated.timer_style, "analog");
         assert!(updated.countdown_reminder);
         assert_eq!(get(&conn).unwrap(), updated);
     }
@@ -345,7 +318,7 @@ mod tests {
             .unwrap();
             let settings = get(&conn).unwrap();
             assert!(settings.countdown_reminder);
-            assert_eq!(settings.timer_style, TimerStyle::Analog);
+            assert_eq!(settings.timer_style, "analog");
 
             // 保存后旧字段被移除，也不能再单独修改
             update(&conn, &json!({ "countdownReminder": false })).unwrap();
@@ -366,19 +339,41 @@ mod tests {
     fn rejects_invalid_values() {
         let conn = conn();
         assert!(update(&conn, &json!({ "timezone": "Mars/Base" })).is_err());
-        assert!(update(&conn, &json!({ "timerStyle": "sundial" })).is_err());
+        assert!(update(&conn, &json!({ "timerStyle": 1 })).is_err());
         assert!(update(&conn, &json!({ "unknownKey": 1 })).is_err());
         assert!(update(&conn, &json!({ "longSessionMinutes": -5 })).is_err());
         assert!(update(&conn, &json!("not an object")).is_err());
         assert!(update(&conn, &json!({ "floatScale": 79 })).is_err());
         assert!(update(&conn, &json!({ "floatScale": 201 })).is_err());
-        assert!(update(&conn, &json!({ "floatForm": "capsule" })).is_err());
+        assert!(update(&conn, &json!({ "skinOptions": "ruler" })).is_err());
         assert!(update(&conn, &json!({ "windowOpacity": 101 })).is_err());
         assert!(update(&conn, &json!({ "windowMaterial": "glass" })).is_err());
         assert!(update(&conn, &json!({ "floatHotkey": " " })).is_err());
         assert!(update(&conn, &json!({ "awayMinutes": 2 })).is_err());
         assert!(update(&conn, &json!({ "awayMinutes": 61 })).is_err());
         assert_eq!(get(&conn).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn skin_options_merge_one_by_one_and_take_over_the_old_settings() {
+        let conn = conn();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)",
+            params![
+                SETTINGS_KEY,
+                r#"{"floatForm":"flip","floatFlow":"pulse","floatProgress":false,"floatFlipProgress":true}"#
+            ],
+        )
+        .unwrap();
+        let settings = get(&conn).unwrap();
+        assert_eq!(settings.float_form, "flip");
+        let old = json!({ "flow": "pulse", "line": true, "today": false });
+        assert_eq!(json!(settings.skin_options), old);
+
+        let updated = update(&conn, &json!({ "skinOptions": { "flow": "none" } })).unwrap();
+        let new = json!({ "flow": "none", "line": true, "today": false });
+        assert_eq!(json!(updated.skin_options), new);
+        assert_eq!(get(&conn).unwrap(), updated);
     }
 
     #[test]
@@ -393,25 +388,21 @@ mod tests {
         let settings = get(&conn).unwrap();
         assert!(settings.float_auto);
         assert_eq!(settings.float_hotkey, "Ctrl+Shift+F11");
-        assert_eq!(settings.float_form, FloatForm::Minimal);
-        assert_eq!(settings.float_flow, FloatFlow::Ruler);
-        assert!(settings.float_progress);
-        assert!(!settings.float_flip_progress);
+        assert_eq!(settings.float_form, "minimal");
+        assert!(settings.skin_options.is_empty());
         assert_eq!(settings.float_scale, 100);
 
         let updated = update(
             &conn,
             &json!({
                 "floatForm": "dial",
-                "floatFlow": "minuteLine",
                 "floatSkin": "light",
                 "floatScale": 150,
                 "floatLocked": true
             }),
         )
         .unwrap();
-        assert_eq!(updated.float_form, FloatForm::Dial);
-        assert_eq!(updated.float_flow, FloatFlow::MinuteLine);
+        assert_eq!(updated.float_form, "dial");
         assert_eq!(updated.float_skin, FloatSkin::Light);
         assert_eq!(updated.float_scale, 150);
         assert!(updated.float_locked);

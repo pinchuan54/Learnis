@@ -21,11 +21,13 @@ interface Grip {
   by?: Period;
 }
 
-/** 从 el 的中心看，鼠标在哪个方向（度，12 点是 0）、离多远。el 会转，所以从它的父层量 */
+/** 从 el 的中心看，鼠标在哪个方向（度，12 点是 0）、离多远（按皮肤里的长度）。el 会转，所以从它的父层量 */
 function around(el: HTMLElement, { clientX, clientY }: PointerEvent) {
-  const box = el.offsetParent!.getBoundingClientRect();
-  const x = clientX - box.left - el.offsetLeft - el.offsetWidth / 2;
-  const y = clientY - box.top - el.offsetTop - el.offsetHeight / 2;
+  const parent = el.offsetParent as HTMLElement;
+  const box = parent.getBoundingClientRect();
+  const zoom = box.width / parent.offsetWidth;
+  const x = (clientX - box.left) / zoom - el.offsetLeft - el.offsetWidth / 2;
+  const y = (clientY - box.top) / zoom - el.offsetTop - el.offsetHeight / 2;
   return { angle: (Math.atan2(y, x) * 180) / Math.PI + 90, far: Math.hypot(x, y) };
 }
 /** 从 b 转到 a 最近转多少度 */
