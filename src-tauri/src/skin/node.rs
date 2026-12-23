@@ -443,7 +443,7 @@ impl Node {
         self.one(prop, cx.now).map(|v| unit(v * cx.k))
     }
 
-    fn pads(&self, cx: &Cx) -> [f32; 2] {
+    pub fn pads(&self, cx: &Cx) -> [f32; 2] {
         self.get(Prop::Pad, cx.now)
             .map_or([0.0; 2], |pad| [unit(pad[0] * cx.k), unit(pad[1] * cx.k)])
     }
