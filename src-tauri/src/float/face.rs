@@ -1,6 +1,6 @@
 //! 画面有两种：原生的（`native`）和网页的（`web`）。优先用原生的，系统画不了时换网页的，别处不用管是哪一种。
 //!
-//! 环境变量 `LEARNIS_FLOAT` 设成 `web` 或 `native` 可以指定用哪种（对比、排查问题用）。
+//! 环境变量 `LEARNIS_FLOAT` 设成 `web` 就只用网页的（对比、排查问题用）。
 
 use std::sync::Mutex;
 
@@ -33,7 +33,7 @@ pub fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
 }
 
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    if std::env::var("LEARNIS_FLOAT").is_ok_and(|kind| kind == "native") {
+    if std::env::var("LEARNIS_FLOAT").as_deref() != Ok("web") {
         match Native::open(app) {
             Ok(opened) => {
                 native(app, |native| *native = Some(opened));
