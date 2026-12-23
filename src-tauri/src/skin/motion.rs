@@ -347,6 +347,10 @@ mod tests {
         flow.run(false, 5.0);
         assert!(flow.ramping(5.2) && !flow.ramping(5.45));
         assert!((flow.seconds(9.0) - 105.225).abs() < 1e-9);
+        // 开始时同样慢慢动起来
+        flow.run(true, 9.0);
+        assert!(flow.seconds(9.1) - flow.seconds(9.0) < 0.01);
+        assert!((flow.seconds(10.45) - 106.45).abs() < 1e-9);
     }
 
     #[test]

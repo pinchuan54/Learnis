@@ -154,7 +154,7 @@ enum Key {
 
 impl From<Vec<Key>> for Keys {
     fn from(keys: Vec<Key>) -> Self {
-        let last = (keys.len() - 1).max(1) as f32;
+        let last = keys.len().saturating_sub(1).max(1) as f32;
         let place = |(i, key)| match key {
             Key::At(at, value) => (at, value),
             Key::Even(value) => (i as f32 / last, value),

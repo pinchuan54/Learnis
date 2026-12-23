@@ -170,12 +170,13 @@ pub enum Draw {
         color: Rgba,
         hole: Round,
     },
-    /// 图形的投影
+    /// 图形的投影；`whole` 是图形自己也画上
     Drop {
         of: Vec<Draw>,
         shift: [f32; 2],
         sigma: f32,
         color: Rgba,
+        whole: bool,
     },
     /// 圆上的一段，从 12 点起顺时针，`span` 是第几圈到第几圈
     Arc {
@@ -860,6 +861,7 @@ impl Pen<'_> {
                     shift,
                     sigma,
                     color,
+                    whole: false,
                 }
             });
         }
@@ -883,25 +885,27 @@ impl Pen<'_> {
         )
     }
 
-    /// 横着铺满父层的小方块。浏览器把每一块的宽四舍五入、高往下取整，横向位置不取整
+    /// 横着铺满父层的小方块，取整照浏览器的来：横着从取整后的左边算起，位置留着小数，宽四舍五入（正好一半舍去）；
+    /// 竖着上边和高都四舍五入
     fn tile(&self, node: &Node, rect: Rect, step: f32, place: &Place, out: &mut Vec<Draw>) {
         let (cx, area) = (self.cx, rect.snap());
         let side = |prop| node.one(prop, cx.now).unwrap_or(0.0) * cx.k;
-        let (w, h) = (side(Prop::Width), side(Prop::Height).floor());
+        let (w, h) = (side(Prop::Width), side(Prop::Height));
         let Some(fill) = self.paint(node, area, &place.m, place.ink) else {
             return;
         };
-        let mut x = rect.right() - w;
+        let y = (rect.bottom() - side(Prop::Bottom) - h).round();
+        let mut x = area.x + rect.w - w;
         while x > area.x - w {
             let one = Rect {
                 x,
-                y: area.bottom() - side(Prop::Bottom) - h,
-                w: w.round(),
-                h,
+                y,
+                w: (w - 0.5).ceil(),
+                h: h.round(),
             };
             out.push(Draw::Box(
                 Round {
-                    rect: place.m.rect(one),
+                    rect: place.m.rect(one.intersect(area)),
                     radii: [[0.0; 2]; 4],
                 },
                 fill.clone(),
@@ -995,15 +999,13 @@ impl Pen<'_> {
         // 后一层投影连前一层一起投
         for shadow in node.get(Prop::Shadow, cx.now).unwrap_or_default().chunks(8) {
             let (shift, sigma, color) = self.shadow(shadow, &place.m);
-            all.insert(
-                0,
-                Draw::Drop {
-                    of: all.clone(),
-                    shift,
-                    sigma,
-                    color,
-                },
-            );
+            all = vec![Draw::Drop {
+                of: all,
+                shift,
+                sigma,
+                color,
+                whole: true,
+            }];
         }
         out.extend(all);
     }
@@ -1034,7 +1036,7 @@ impl Pen<'_> {
                 color: place.ink,
             });
         };
-        let mut x = rect.x;
+        let mut x = rect.x + node.pads(cx)[0];
         let Some(change) = own.change.as_ref().filter(|change| change.each.is_some()) else {
             for ch in place.text.as_ref().unwrap_or(&node.text).chars() {
                 glyph(ch, x, [f32::MIN, f32::MAX], place, out);
@@ -1172,5 +1174,75 @@ impl Line {
             points: out,
             closed: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dot(x: f32) -> Draw {
+        let rect = Rect {
+            x,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        };
+        let radii = [[0.0; 2]; 4];
+        Draw::Box(Round { rect, radii }, Fill::Flat([1.0; 4]))
+    }
+
+    fn apart() -> Group {
+        Group {
+            apart: true,
+            opacity: 0.5,
+            ..Group::default()
+        }
+    }
+
+    fn group(group: Group, kids: Vec<Draw>) -> Draw {
+        Draw::Group(Group { kids, ..group })
+    }
+
+    #[test]
+    fn still_neighbours_share_a_picture() {
+        let draws = vec![dot(0.0), dot(1.0), group(apart(), vec![dot(2.0)]), dot(3.0)];
+        let moving = Piece::Moving {
+            group: apart(),
+            kids: vec![Piece::Picture(vec![dot(2.0)])],
+        };
+        let want = [
+            Piece::Picture(vec![dot(0.0), dot(1.0)]),
+            moving,
+            Piece::Picture(vec![dot(3.0)]),
+        ];
+        assert_eq!(split(draws), want);
+    }
+
+    /// 裁剪、变淡的里面有在动的：里面的每一块各做一遍
+    #[test]
+    fn masks_apply_to_every_piece_inside() {
+        let outer = Group {
+            masks: vec![Mask::Clip(Round::default())],
+            opacity: 0.5,
+            ..Group::default()
+        };
+        let still = group(outer.clone(), vec![dot(0.0), dot(1.0)]);
+        assert_eq!(split(vec![still.clone()]), [Piece::Picture(vec![still])]);
+
+        let kids = vec![dot(0.0), group(apart(), vec![dot(1.0)])];
+        let moving = Piece::Moving {
+            group: Group {
+                masks: outer.masks.clone(),
+                opacity: 0.25,
+                ..apart()
+            },
+            kids: vec![Piece::Picture(vec![dot(1.0)])],
+        };
+        let want = [
+            Piece::Picture(vec![group(outer.clone(), vec![dot(0.0)])]),
+            moving,
+        ];
+        assert_eq!(split(vec![group(outer, kids)]), want);
     }
 }
