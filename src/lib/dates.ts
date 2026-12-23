@@ -146,10 +146,11 @@ function offsetAt(ms: number, timeZone: string): number {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - seconds;
 }
 
-/** 某时刻在指定时区的 `HH:mm` */
-export function formatTimeOfDay(ms: number, timeZone: string): string {
+/** 某时刻在指定时区的 `HH:mm`，要秒时是 `HH:mm:ss` */
+export function formatTimeOfDay(ms: number, timeZone: string, withSeconds = false): string {
   const p = zonedParts(ms, timeZone);
-  return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+  const parts = withSeconds ? [p.hour, p.minute, p.second] : [p.hour, p.minute];
+  return parts.map((part) => String(part).padStart(2, '0')).join(':');
 }
 
 /** 某时刻在指定时区属于哪一天 */
@@ -158,12 +159,11 @@ export function dateKeyOf(ms: number, timeZone: string): string {
   return toDateKey(p.year, p.month, p.day);
 }
 
-/** 指定时区的「日期 + HH:mm」→ UTC 毫秒 */
+/** 指定时区的「日期 + HH:mm 或 HH:mm:ss」→ UTC 毫秒 */
 export function zonedTimeToMs(key: string, time: string, timeZone: string): number {
   const { year, month, day } = parseDateKey(key);
-  const [hour, minute] = time.split(':').map(Number);
-  const guess = Date.UTC(year, month - 1, day, hour, minute);
+  const [hour, minute = 0, second = 0] = time.split(':').map(Number);
+  const guess = Date.UTC(year, month - 1, day, hour, minute, second);
   const first = guess - offsetAt(guess, timeZone);
-  const second = guess - offsetAt(first, timeZone);
-  return second;
+  return guess - offsetAt(first, timeZone);
 }

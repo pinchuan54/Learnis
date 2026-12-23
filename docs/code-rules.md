@@ -138,18 +138,18 @@
 
 **前端：计算和界面**
 
-| 要做什么                                     | 用哪个                                                                                                      |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 日期加减、差几天、怎么称呼，时刻和日期互换   | `src/lib/dates.ts`：`addDays`、`diffDays`、`dayName`、`formatTimeOfDay`、`zonedTimeToMs` 等                 |
-| 时长、百分比写成字                           | `src/lib/format.ts`：`formatClock`、`formatMinutes`、`formatSeconds`、`formatPercent` 等                    |
-| 表上这一刻显示什么                           | `src/lib/readout.ts` 的 `readout`；交给皮肤的整份读数用 `src/lib/reading.ts` 的 `readingOf`                 |
-| 每秒跳一次                                   | `src/hooks/useNow.ts` 的 `useNow`，窗口看不见时自己停                                                       |
-| 按钮、开关、分段选择、选日期、输时长、进度环 | `src/components/ui/`：`Button`、`Switch`、`SegmentedControl`、`DatePicker`、`DurationInput`、`ProgressRing` |
-| 弹出面板、提示条                             | `Sheet`（焦点、Esc 都管好了）、`useToast`                                                                   |
-| 表单的一行、设置页的一行                     | `Field`；`src/features/settings/parts.tsx` 的 `Section`、`SettingRow`、`RangeField`                         |
-| 图标                                         | `src/components/icons.tsx`                                                                                  |
-| 颜色、字号、间距、圆角、动效                 | `src/styles/tokens.css`、`src/styles/palette.css` 的变量                                                    |
-| 分组列表、徽标、空状态，整页的版式           | `src/styles/blocks.module.css`、`src/styles/page.module.css`                                                |
+| 要做什么                                     | 用哪个                                                                                                                     |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 日期加减、差几天、怎么称呼，时刻和日期互换   | `src/lib/dates.ts`：`addDays`、`diffDays`、`dayName`、`formatTimeOfDay`、`zonedTimeToMs` 等                                |
+| 时长、百分比写成字                           | `src/lib/format.ts`：`formatClock`、`formatMinutes`、`formatSeconds`（到分）、`formatDuration`（到秒）、`formatPercent` 等 |
+| 表上这一刻显示什么                           | `src/lib/readout.ts` 的 `readout`；交给皮肤的整份读数用 `src/lib/reading.ts` 的 `readingOf`                                |
+| 每秒跳一次                                   | `src/hooks/useNow.ts` 的 `useNow`，窗口看不见时自己停                                                                      |
+| 按钮、开关、分段选择、选日期、输时长、进度环 | `src/components/ui/`：`Button`、`Switch`、`SegmentedControl`、`DatePicker`、`DurationInput`、`ProgressRing`                |
+| 弹出面板、提示条                             | `Sheet`（焦点、Esc 都管好了）、`useToast`                                                                                  |
+| 表单的一行、设置页的一行                     | `Field`；`src/features/settings/parts.tsx` 的 `Section`、`SettingRow`、`RangeField`                                        |
+| 图标                                         | `src/components/icons.tsx`                                                                                                 |
+| 颜色、字号、间距、圆角、动效                 | `src/styles/tokens.css`、`src/styles/palette.css` 的变量                                                                   |
+| 分组列表、徽标、空状态，整页的版式           | `src/styles/blocks.module.css`、`src/styles/page.module.css`                                                               |
 
 **后端**
 

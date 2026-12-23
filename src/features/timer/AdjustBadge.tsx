@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { UndoIcon } from '../../components/icons';
-import { formatSeconds } from '../../lib/format';
+import { formatDuration } from '../../lib/format';
 import { mod } from '../../lib/math';
 import { springStep } from './feel/spring';
 import type { DialController } from './dial/controller';
@@ -87,7 +87,7 @@ export function AdjustBadge({ controller, owner }: { controller: DialController;
         const label =
           nextTone === 'zero'
             ? '这一轮没有改动'
-            : `这一轮${nextTone === 'plus' ? '增加' : '减少'}了 ${formatSeconds(seconds)}`;
+            : `这一轮${nextTone === 'plus' ? '增加' : '减少'}了 ${formatDuration(seconds)}`;
         if (label !== aria) {
           aria = label;
           root.setAttribute('aria-label', label);

@@ -22,6 +22,15 @@ export function formatSeconds(totalSeconds: number): string {
   return formatMinutes(Math.floor(Math.max(0, totalSeconds) / 60));
 }
 
+/** 秒 → `1 小时 2 分 5 秒` / `1 分 20 秒` / `20 秒`；整分钟时同 formatMinutes */
+export function formatDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  if (seconds > 0 && seconds % 60 === 0) return formatMinutes(seconds / 60);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return `${h ? `${h} 小时 ` : ''}${m ? `${m} 分 ` : ''}${seconds % 60} 秒`;
+}
+
 /** 秒 → `3:05`（小时:分钟，月历的本月合计） */
 export function formatHourMinute(totalSeconds: number): string {
   const minutes = Math.floor(Math.max(0, totalSeconds) / 60);

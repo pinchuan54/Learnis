@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatClock,
+  formatDuration,
   formatHourMinute,
   formatHours,
   formatMinutes,
@@ -26,6 +27,17 @@ describe('format', () => {
   it('formatSeconds 向下取整到分钟', () => {
     expect(formatSeconds(59)).toBe('0 分钟');
     expect(formatSeconds(3661)).toBe('1 小时 1 分钟');
+  });
+
+  it('formatDuration 精确到秒，整分钟不写秒', () => {
+    expect(formatDuration(20.9)).toBe('20 秒');
+    expect(formatDuration(80)).toBe('1 分 20 秒');
+    expect(formatDuration(3725)).toBe('1 小时 2 分 5 秒');
+    expect(formatDuration(3605)).toBe('1 小时 5 秒');
+    expect(formatDuration(240)).toBe('4 分钟');
+    expect(formatDuration(7200)).toBe('2 小时');
+    expect(formatDuration(0)).toBe('0 秒');
+    expect(formatDuration(-5)).toBe('0 秒');
   });
 
   it('formatHours', () => {
