@@ -1,7 +1,7 @@
 /** 假后端：按场景回答产品的全部查询。数据都标了接口类型，后端类型变了，类型检查会提醒更新这里 */
 import { emit } from '@tauri-apps/api/event';
 import type * as Api from '../../src/api/types';
-import { readout } from '../../src/lib/readout';
+import { readingOf } from '../../src/lib/reading';
 import { EPOCH } from './clock';
 import type { Scene } from './scenes';
 
@@ -178,40 +178,18 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
   };
 
   // ---------- 悬浮窗 ----------
-  /** 推给悬浮窗的内容。规则在 Rust 的 float/reading.rs，这里照着算出场景用得到的部分（最多超出一轮） */
+  /** 推给悬浮窗的内容，对应 Rust 的 float/content.rs */
   const floatView = (): Api.FloatView => {
     const { floatForm: skin, timerDisplay } = settings;
     const gone = Math.min(Date.now() - EPOCH, pause);
     const running = timer !== 'paused' && gone < pause;
     const today = entryOn(plans[0], TODAY);
     const studied = today.studiedSeconds + (timer === 'paused' ? 0 : gone / 1000);
-    const target = today.targetMinutes * 60;
-    const learned = Math.floor(studied);
-    const { display, sign, seconds, dir, over } = readout(timerDisplay, target, learned);
-    const [h, m, ss] = [seconds / 3600, (seconds % 3600) / 60, seconds % 60].map(Math.floor);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const [mm, down] = [pad(m), display === 'countDown'];
-    const passed = target > 0 ? learned / target - Number(over) : 1;
     const dark = scene.theme === 'dark';
     const [plan, overtime] = dark ? ['#0a84ff', '#ff9f0a'] : ['#007aff', '#ff9500'];
-    const level = over || target === 0 ? 1 : 0;
+    const color = (level: number) => (level > 0 ? overtime : plan);
     return {
-      reading: {
-        texts: {
-          clock: `${sign}${h > 0 ? `${h}:${mm}` : m}:${pad(ss)}`,
-          hm: `${sign}${h}:${mm}`,
-          h: h > 0 ? String(h) : '',
-          mm,
-          ss: pad(ss),
-          sign,
-        },
-        studied,
-        seconds: seconds + dir * (studied - learned),
-        dir: dir < 0 ? -1 : 1,
-        progress: Math.round(passed * 400) / 400,
-        state: { running, over, drain: down && !over, under: over && !down, level },
-        colors: { plan, accent: level ? overtime : plan, under: plan },
-      },
+      reading: readingOf(timerDisplay, today.targetMinutes * 60, studied, running, color),
       skin,
       options: {
         flow: settings.floatFlow,
@@ -268,6 +246,11 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
       running: plans.length && timer !== 'paused' ? current : null,
       planToday: plans.length ? entryOn(plans[0], TODAY) : null,
     }),
+    // 拖着调时间：按住先停表，松手记一条修正
+    stop_timer: nothing,
+    add_correction: ({ seconds }: { seconds: number }) => {
+      corrections[0] = { ...corrections[0], seconds: corrections[0].seconds + seconds };
+    },
     get_countdown_reminder: nothing,
     get_away: nothing,
     list_pending: () => pending.filter(known),

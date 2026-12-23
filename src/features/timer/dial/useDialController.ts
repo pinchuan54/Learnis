@@ -7,7 +7,7 @@ import { useWindowVisible } from '../../../hooks/useWindowVisible';
 import { DialController, type DialServerState } from './controller';
 
 /** 创建计时器拖动的控制器、按需驱动刷新，并在服务端数据或窗口可见性变化时同步给它 */
-export function useDialController(state: DialServerState, continuous = false): DialController {
+export function useDialController(state: DialServerState): DialController {
   const queryClient = useQueryClient();
   const toast = useToast();
   const visible = useWindowVisible();
@@ -32,10 +32,6 @@ export function useDialController(state: DialServerState, continuous = false): D
   useEffect(() => {
     controller.setVisible(visible);
   }, [controller, visible]);
-
-  useEffect(() => {
-    controller.setContinuous(continuous);
-  }, [controller, continuous]);
 
   useEffect(() => {
     controller.start();

@@ -4,48 +4,223 @@
     "display": "countDown",
     "target": 3600,
     "learned": 1802,
-    "shown": { "label": "剩余", "sign": "", "seconds": 1798, "dir": -1, "over": false }
+    "shown": {
+      "label": "剩余",
+      "sign": "",
+      "seconds": 1798,
+      "dir": -1,
+      "over": false
+    },
+    "reading": {
+      "texts": {
+        "clock": "29:58",
+        "hm": "0:29",
+        "hh": "00",
+        "h": "",
+        "mm": "29",
+        "ss": "58",
+        "sign": ""
+      },
+      "progress": 0.5,
+      "state": {
+        "running": true,
+        "over": false,
+        "drain": true,
+        "under": false,
+        "level": 0
+      }
+    }
   },
   {
     "name": "倒计时刚好学满",
     "display": "countDown",
     "target": 3600,
     "learned": 3600,
-    "shown": { "label": "剩余", "sign": "", "seconds": 0, "dir": -1, "over": false }
+    "shown": {
+      "label": "剩余",
+      "sign": "",
+      "seconds": 0,
+      "dir": -1,
+      "over": false
+    },
+    "reading": {
+      "texts": {
+        "clock": "0:00",
+        "hm": "0:00",
+        "hh": "00",
+        "h": "",
+        "mm": "00",
+        "ss": "00",
+        "sign": ""
+      },
+      "progress": 1.0,
+      "state": {
+        "running": true,
+        "over": false,
+        "drain": true,
+        "under": false,
+        "level": 0
+      }
+    }
   },
   {
     "name": "倒计时学过目标，显示多学的",
     "display": "countDown",
     "target": 3600,
     "learned": 3662,
-    "shown": { "label": "额外学习", "sign": "+", "seconds": 62, "dir": 1, "over": true }
+    "shown": {
+      "label": "额外学习",
+      "sign": "+",
+      "seconds": 62,
+      "dir": 1,
+      "over": true
+    },
+    "reading": {
+      "texts": {
+        "clock": "+1:02",
+        "hm": "+0:01",
+        "hh": "00",
+        "h": "",
+        "mm": "01",
+        "ss": "02",
+        "sign": "+"
+      },
+      "progress": 0.0175,
+      "state": {
+        "running": true,
+        "over": true,
+        "drain": false,
+        "under": false,
+        "level": 1
+      }
+    }
   },
   {
     "name": "正计时显示已学",
     "display": "countUp",
     "target": 3600,
     "learned": 1802,
-    "shown": { "label": "今天已学", "sign": "", "seconds": 1802, "dir": 1, "over": false }
+    "shown": {
+      "label": "今天已学",
+      "sign": "",
+      "seconds": 1802,
+      "dir": 1,
+      "over": false
+    },
+    "reading": {
+      "texts": {
+        "clock": "30:02",
+        "hm": "0:30",
+        "hh": "00",
+        "h": "",
+        "mm": "30",
+        "ss": "02",
+        "sign": ""
+      },
+      "progress": 0.5,
+      "state": {
+        "running": true,
+        "over": false,
+        "drain": false,
+        "under": false,
+        "level": 0
+      }
+    }
   },
   {
     "name": "正计时学过目标，只变色",
     "display": "countUp",
     "target": 3600,
     "learned": 3662,
-    "shown": { "label": "今天已学", "sign": "", "seconds": 3662, "dir": 1, "over": true }
+    "shown": {
+      "label": "今天已学",
+      "sign": "",
+      "seconds": 3662,
+      "dir": 1,
+      "over": true
+    },
+    "reading": {
+      "texts": {
+        "clock": "1:01:02",
+        "hm": "1:01",
+        "hh": "01",
+        "h": "1",
+        "mm": "01",
+        "ss": "02",
+        "sign": ""
+      },
+      "progress": 0.0175,
+      "state": {
+        "running": true,
+        "over": true,
+        "drain": false,
+        "under": true,
+        "level": 1
+      }
+    }
   },
   {
     "name": "没有目标，倒计时按正计时显示",
     "display": "countDown",
     "target": 0,
     "learned": 3662,
-    "shown": { "label": "今天已学", "sign": "", "seconds": 3662, "dir": 1, "over": false }
+    "shown": {
+      "label": "今天已学",
+      "sign": "",
+      "seconds": 3662,
+      "dir": 1,
+      "over": false
+    },
+    "reading": {
+      "texts": {
+        "clock": "1:01:02",
+        "hm": "1:01",
+        "hh": "01",
+        "h": "1",
+        "mm": "01",
+        "ss": "02",
+        "sign": ""
+      },
+      "progress": 1.0,
+      "state": {
+        "running": true,
+        "over": false,
+        "drain": false,
+        "under": false,
+        "level": 1
+      }
+    }
   },
   {
     "name": "没有目标的正计时",
     "display": "countUp",
     "target": 0,
     "learned": 3662,
-    "shown": { "label": "今天已学", "sign": "", "seconds": 3662, "dir": 1, "over": false }
+    "shown": {
+      "label": "今天已学",
+      "sign": "",
+      "seconds": 3662,
+      "dir": 1,
+      "over": false
+    },
+    "reading": {
+      "texts": {
+        "clock": "1:01:02",
+        "hm": "1:01",
+        "hh": "01",
+        "h": "1",
+        "mm": "01",
+        "ss": "02",
+        "sign": ""
+      },
+      "progress": 1.0,
+      "state": {
+        "running": true,
+        "over": false,
+        "drain": false,
+        "under": false,
+        "level": 1
+      }
+    }
   }
 ]

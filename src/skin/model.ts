@@ -106,7 +106,9 @@ export function sample(value: Exclude<Value, Num>, phase: number): Num {
 /** 取小数部分，负数也从下往上数 */
 export const fraction = (v: number) => ((v % 1) + 1) % 1;
 
-const PERIOD = { minute: 60, hour: 3600, halfday: 43200 };
+/** 走一圈多少秒 */
+export const PERIOD = { minute: 60, hour: 3600, halfday: 43200 };
+export type Period = keyof typeof PERIOD;
 /** 现在是几成：跟着进度的就是进度，跟着表上的数的看它在这一圈里走到哪 */
-export const turn = (by: keyof typeof PERIOD | 'progress', { seconds, progress }: Reading) =>
+export const turn = (by: Period | 'progress', { seconds, progress }: Reading) =>
   by === 'progress' ? progress : fraction(seconds / PERIOD[by]);

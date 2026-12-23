@@ -12,7 +12,7 @@ const SKINS = {
 };
 
 const reading: Reading = {
-  texts: { clock: '1:36:54', hm: '1:36', h: '1', mm: '36', ss: '54', sign: '' },
+  texts: { clock: '1:36:54', hm: '1:36', hh: '01', h: '1', mm: '36', ss: '54', sign: '' },
   studied: 4986,
   seconds: 5814,
   dir: -1,
@@ -118,7 +118,7 @@ describe.each(Object.entries(SKINS))('皮肤 %s', (_, skin) => {
     key,
     values: o.choices ?? [true, false],
   }));
-  const base = { open: false, pressed: false, ...facts(reading) };
+  const base = { open: false, pressed: false, grab: '', ...facts(reading) };
   const states: State[] = [
     base,
     ...['open', 'pressed', 'running', 'over', 'drain', 'under', 'h', 'sign'].map((key) => ({

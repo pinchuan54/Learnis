@@ -11,8 +11,8 @@ const div = (css: string, ...children: Node[]) => {
   return el;
 };
 
-/** 播 part；mirror 为 -1 时上下镜像。只在自己那段时间看得见 */
-function act(el: HTMLElement, part: ChangePart, mirror: 1 | -1) {
+/** 播 part；mirror 为 -1 时上下镜像；held 是跟着手走，不要快慢。只在自己那段时间看得见 */
+function act(el: HTMLElement, part: ChangePart, mirror: 1 | -1, held: boolean) {
   const frame = (i: 0 | 1): Keyframe => ({
     visibility: 'visible',
     transform:
@@ -30,7 +30,7 @@ function act(el: HTMLElement, part: ChangePart, mirror: 1 | -1) {
   return el.animate([frame(0), frame(1)], {
     delay: from * 1000,
     duration: (to - from) * 1000,
-    easing: curve(part.ease),
+    easing: held ? 'linear' : curve(part.ease),
   });
 }
 
@@ -38,7 +38,7 @@ const COVER = 'position:absolute;inset:0;';
 
 /**
  * 在 host 里播一遍换字。rest 是原来那一层（已经是新字），播的时候藏起来；
- * picture 给出旧画面或新画面的一份拷贝
+ * picture 给出旧画面或新画面的一份拷贝。held 是摆好了先不播，由外面说走到哪
  */
 export function play(
   host: HTMLElement,
@@ -46,6 +46,7 @@ export function play(
   change: Change,
   picture: (which: 'old' | 'new') => HTMLElement,
   dir: 1 | -1,
+  held = false,
 ) {
   host.querySelector(':scope > .stage')?.remove();
   const stage = div(COVER + (change.perspective ? `perspective:${change.perspective}px` : ''));
@@ -64,7 +65,7 @@ export function play(
     }
     el.style.visibility = 'hidden';
     stage.append(el);
-    return act(el, part, dir);
+    return act(el, part, dir, held);
   });
   host.append(stage);
   rest.style.visibility = 'hidden';
@@ -83,15 +84,27 @@ export function play(
     host.style.maskImage = '';
     if (change.rest !== false) rest.style.visibility = '';
   };
+  if (held) for (const run of played) run.pause();
+  return played;
 }
 
 /** 位数变了，格子的宽度这样伸缩 */
 const GROW = { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
 
+/** 一位数滚到哪：现在的字、下一个字、滚了几成 */
+export type Rolling = [now: string, next: string, at: number];
+
+/** 一格：停着时的字；由软件掌着时，正滚的是哪两个字、它们的动画 */
+interface Slot {
+  el: HTMLElement;
+  char: string;
+  pair: string;
+  runs: Animation[];
+}
+
 /** 一排格子，每格一个字，各自换各自的 */
 export class Chars {
-  private slots: HTMLElement[] = [];
-  private text = '';
+  private readonly slots: Slot[] = [];
   private readonly el: HTMLElement;
   private readonly change: Change;
   private readonly line: number;
@@ -107,37 +120,64 @@ export class Chars {
     });
   }
 
+  private grow(el: HTMLElement, out: boolean) {
+    const frames = [
+      { width: '0px', opacity: 0 },
+      { width: `${el.offsetWidth}px`, opacity: 1 },
+    ];
+    return el.animate(out ? frames.reverse() : frames, GROW);
+  }
+
+  /** 格子的个数对上字数，多了少了都在左边 */
+  private fit(count: number, animate: boolean) {
+    const { slots } = this;
+    while (slots.length > count) {
+      const { el } = slots.shift()!;
+      if (animate) this.grow(el, true).onfinish = () => el.remove();
+      else el.remove();
+    }
+    while (slots.length < count) {
+      const el = div(`position:relative;overflow:hidden;height:${this.line}em`);
+      this.el.prepend(el);
+      slots.unshift({ el, char: '', pair: '', runs: [] });
+    }
+  }
+
+  private put(slot: Slot, char: string, pair = '') {
+    const rest = this.glyph(char);
+    slot.el.replaceChildren(rest);
+    slot.el.style.maskImage = '';
+    Object.assign(slot, { char, pair, runs: [] });
+    return rest;
+  }
+
   set(text: string, dir: 1 | -1, animate: boolean) {
-    if (text === this.text) return;
-    const { slots, text: old } = this;
-    const grow = (slot: HTMLElement, out: boolean) => {
-      const frames = [
-        { width: '0px', opacity: 0 },
-        { width: `${slot.offsetWidth}px`, opacity: 1 },
-      ];
-      return slot.animate(out ? frames.reverse() : frames, GROW);
-    };
-    while (slots.length > text.length) {
-      const slot = slots.shift()!;
-      if (animate) grow(slot, true).onfinish = () => slot.remove();
-      else slot.remove();
-    }
-    const fresh = text.length - slots.length;
-    for (let i = 0; i < fresh; i++) {
-      const slot = div(`position:relative;overflow:hidden;height:${this.line}em`);
-      this.el.prepend(slot);
-      slots.unshift(slot);
-    }
-    const shift = text.length - old.length;
-    slots.forEach((slot, i) => {
-      const [was, now] = [i < fresh ? '' : old[i - shift], text[i]];
-      if (was === now) return;
-      const rest = this.glyph(now);
-      slot.replaceChildren(rest);
+    this.fit(text.length, animate);
+    this.slots.forEach((slot, i) => {
+      const [was, now] = [slot.char, text[i]];
+      if (was === now && !slot.pair) return;
+      const rest = this.put(slot, now);
       if (!animate) return;
-      if (was) play(slot, rest, this.change, (w) => this.glyph(w === 'old' ? was : now), dir);
-      else grow(slot, false);
+      if (was) play(slot.el, rest, this.change, (w) => this.glyph(w === 'old' ? was : now), dir);
+      else this.grow(slot.el, false);
     });
-    this.text = text;
+  }
+
+  /** 由软件逐帧说每一位滚到哪，digits 和 text 里的数字从右往左对 */
+  hold(text: string, digits: Rolling[]) {
+    this.fit(text.length, false);
+    const length = Math.max(...this.change.parts.map((part) => part.time[1])) * 1000;
+    let left = digits.length;
+    for (let i = text.length - 1; i >= 0; i--) {
+      const slot = this.slots[i];
+      const [now, next, at] = (/\d/.test(text[i]) && digits[--left]) || [text[i], '', 0];
+      const pair = at > 0 ? now + next : '';
+      if (slot.char !== now || slot.pair !== pair) {
+        const rest = this.put(slot, now, pair);
+        const glyph = (which: 'old' | 'new') => this.glyph(which === 'old' ? now : next);
+        if (pair) slot.runs = play(slot.el, rest, this.change, glyph, 1, true);
+      }
+      for (const run of slot.runs) run.currentTime = at * length;
+    }
   }
 }

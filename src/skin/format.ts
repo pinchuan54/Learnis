@@ -9,8 +9,10 @@
 
 /* ---------- 软件给皮肤的 ---------- */
 
-/** 读数的名字：整段时间、时:分、时、分、秒、前面的「+」 */
-export type Show = 'clock' | 'hm' | 'h' | 'mm' | 'ss' | 'sign';
+/** 读数的名字：整段时间、时:分、两位的时、时（不到一小时是空的）、分、秒、前面的「+」 */
+export type Show = 'clock' | 'hm' | 'hh' | 'h' | 'mm' | 'ss' | 'sign';
+/** 表上能拖着调的三样 */
+export type Unit = 'hour' | 'minute' | 'second';
 
 /** 每走一秒、或者有变化时软件给一份。数都可以带小数；字段和后端的 float/reading.rs 一致 */
 export interface Reading {
@@ -45,6 +47,7 @@ export interface Skin {
   font: Font;
   /** 这个皮肤自己的选项，设置页按它列出来；当前选中的值能写进条件 */
   options?: Record<string, { label: string; default: boolean | string; choices?: string[] }>;
+  /** 叫 page、card 的是页面和卡片的底色，主窗口会换成界面现在的 */
   colors: Record<string, Themed<Color>>;
   shadows?: Record<string, Themed<Shadow[]>>;
   /** 过渡的快慢。look（颜色、透明度、投影）和 move（位置、大小、变形）是默认的两种，其余的按名字用 */
@@ -74,7 +77,8 @@ export type Timing = [seconds: number, Curve, delay?: number];
 /**
  * 什么时候：`open|pin`、`!running&!open`、`flow=ruler`。& 比 | 先算，! 是不。能用的名字：
  * running 在计时；open 鼠标停在上面；pressed 按着按钮；over 学过目标了；drain 进度是剩下的那一段；
- * under 下面垫着上一轮；level=0 ~ 3 第几轮；读数的名字（这段字不是空的）；皮肤自己的选项。
+ * under 下面垫着上一轮；level=0 ~ 3 第几轮；grab=hour / minute / second 正在拖哪个；
+ * 读数的名字（这段字不是空的）；皮肤自己的选项。
  */
 export type Condition = string;
 
@@ -176,6 +180,11 @@ export interface Layer extends Look {
   change?: Change;
   /** 点它做什么 */
   tap?: 'toggle';
+  /**
+   * 在主窗口里能拖着它调时间。会转的绕着自己的中心转，按下时抓离鼠标方向最近的那根；
+   * 写了 within 的，离中心这么近就先抓它。不转的上下拖
+   */
+  grab?: Unit | { unit: Unit; within: number };
   children?: Layer[];
 }
 

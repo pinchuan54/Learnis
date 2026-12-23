@@ -1,0 +1,53 @@
+.timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 按住拖动时整页显示握拳的手，见 TimerPanel.module.css */
+.face {
+  user-select: none;
+  touch-action: none;
+}
+
+.face [role='slider']:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.label {
+  font-size: var(--text-callout);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+/* 皮肤里没写时间：在下面写一行，说明和时间并排 */
+.readout {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.readout .label {
+  font-size: var(--text-body);
+  font-weight: 400;
+}
+
+.digits {
+  font-family: var(--font-display);
+  font-size: var(--text-title3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.label,
+.digits {
+  transition: color 0.35s ease;
+}
+
+.over .label,
+.over .digits {
+  color: var(--status-overtime);
+}

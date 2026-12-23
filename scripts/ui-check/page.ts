@@ -49,6 +49,26 @@ const find = (what: string, element: Element | null | undefined) => {
   return element as HTMLElement;
 };
 
+/** 用鼠标拖。事件的时间也要是假时钟的，拖得快慢会算进去 */
+async function dragging({ from: [x, y], by: [dx, dy], drop }: NonNullable<Scene['drag']>) {
+  await play(1000);
+  // 按住的字可能滚走了，这时由外面一层接着收，和真的按住（指针捕获）一样
+  const path: Element[] = [];
+  for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) path.push(el);
+  const fire = (type: string, part: number) => {
+    const at = { clientX: x + dx * part, clientY: y + dy * part };
+    const event = new PointerEvent(type, { ...at, button: 0, bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'timeStamp', { value: performance.now() });
+    path.find((el) => el.isConnected)!.dispatchEvent(event);
+  };
+  fire('pointerdown', 0);
+  for (let i = 1; i <= 8; i++) {
+    await play(1000 + i * 50);
+    fire('pointermove', i / 8);
+  }
+  if (drop) fire('pointerup', 1);
+}
+
 let height = 0;
 
 window.uiCheck = {
@@ -64,10 +84,11 @@ window.uiCheck = {
     const box = target && target.getBoundingClientRect();
     return { overflow, pointer: box && { x: box.x + box.width / 2, y: box.y + box.height / 2 } };
   },
-  /** 点该点的按钮，走到截图的时刻，返回报过的错 */
+  /** 点该点的按钮、拖该拖的地方，走到截图的时刻，返回报过的错 */
   async finish() {
     while (window.innerHeight < height - 1) await play(0); // 加高过一会儿才传到页面
-    const { click } = scene;
+    const { click, drag } = scene;
+    if (drag) await dragging(drag);
     if (click) {
       const buttons = [...document.querySelectorAll('button')];
       find(
