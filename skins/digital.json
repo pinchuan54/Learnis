@@ -1,6 +1,8 @@
 {
   "format": 1,
   "name": "电子计时器",
+  "order": 1,
+  "main": 1,
   "font": { "family": "display", "weight": 300, "spacing": -0.02 },
   "colors": {
     "fg": { "light": "#1d1d1f", "dark": "#f5f5f7" },

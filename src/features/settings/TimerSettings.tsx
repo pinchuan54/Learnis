@@ -1,10 +1,12 @@
-import type { TimerDisplay, TimerStyle } from '../../api/types';
+import type { TimerDisplay } from '../../api/types';
 import forms from '../../components/ui/forms.module.css';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { Switch } from '../../components/ui/Switch';
+import { chosenSkin, skinsFor } from '../../skin/skins';
 import { HotkeyField } from './HotkeyField';
 import { type PageProps, RangeField, Section, SettingRow } from './parts';
 import styles from './parts.module.css';
+import { SkinOptions } from './SkinOptions';
 
 const LONG_SESSION_OPTIONS = [
   { value: 0, label: '不提醒' },
@@ -16,21 +18,20 @@ const LONG_SESSION_OPTIONS = [
 ];
 
 export function TimerSettings({ settings, save }: PageProps) {
+  const style = chosenSkin('main', settings.timerStyle);
   return (
     <>
       <Section title="计时器" text="计时页面默认的外观和行为，计时时也可以随时切换。">
         <ul className={styles.group}>
           <SettingRow title="默认外观">
-            <SegmentedControl<TimerStyle>
+            <SegmentedControl
               ariaLabel="默认外观"
-              options={[
-                { value: 'digital', label: '电子计时器' },
-                { value: 'analog', label: '物理秒表' },
-              ]}
-              value={settings.timerStyle}
+              options={skinsFor('main')}
+              value={style}
               onChange={(timerStyle) => save({ timerStyle })}
             />
           </SettingRow>
+          <SkinOptions name={style} settings={settings} save={save} />
           <SettingRow title="默认显示">
             <SegmentedControl<TimerDisplay>
               ariaLabel="默认显示"

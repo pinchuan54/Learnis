@@ -1,7 +1,7 @@
 //! 皮肤数据的样子，和网页播放器读的是同一份 JSON，每一项的意思见 `format.ts`。
 //! 多写、写错的键都读不进来。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
 use serde::de::Error;
@@ -32,11 +32,20 @@ impl<T> Themed<T> {
 pub struct Skin {
     format: u8,
     /// 菜单里显示的名字
-    #[allow(dead_code)]
     pub name: String,
+    /// 列出来时排在第几，没写的排在后面
+    #[serde(default = "last")]
+    pub order: u8,
+    /// 能不能用在悬浮窗里
+    #[serde(default)]
+    pub float: bool,
+    /// 在主窗口里放大几倍，原生的画面用不上
+    #[serde(default)]
+    #[allow(dead_code)]
+    main: Option<f32>,
     pub font: Font,
     #[serde(default)]
-    pub options: HashMap<String, Choice>,
+    pub options: BTreeMap<String, Choice>,
     pub colors: HashMap<String, Themed<String>>,
     #[serde(default)]
     pub shadows: HashMap<String, Themed<Vec<Shadow>>>,
@@ -50,13 +59,19 @@ pub struct Skin {
 #[serde(deny_unknown_fields)]
 pub struct Choice {
     /// 菜单里显示的名字
-    #[allow(dead_code)]
     pub label: String,
-    pub default: Json,
-    /// 只能选这几个；没写就是开关
+    /// 设置页里的说明
     #[serde(default)]
     #[allow(dead_code)]
-    pub choices: Vec<String>,
+    hint: Option<String>,
+    default: Json,
+    /// 能选的几个值和名字；没写就是开关
+    #[serde(default)]
+    pub choices: Vec<(String, String)>,
+}
+
+fn last() -> u8 {
+    u8::MAX
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -430,6 +445,24 @@ impl Skin {
             1 => Ok(skin),
             other => Err(Error::custom(format!("不认识的皮肤格式：{other}"))),
         }
+    }
+
+    /// 选项现在各是什么：`saved` 里存过、又认得的用存的，其余用默认的
+    pub fn choose(&self, saved: &BTreeMap<String, Json>) -> BTreeMap<String, Json> {
+        let value = |name: &str, option: &Choice| {
+            let known = |value: &&Json| match &option.choices[..] {
+                [] => value.is_boolean(),
+                choices => choices.iter().any(|(choice, _)| *value == choice),
+            };
+            saved
+                .get(name)
+                .filter(known)
+                .unwrap_or(&option.default)
+                .clone()
+        };
+        let all = self.options.iter();
+        all.map(|(name, option)| (name.clone(), value(name, option)))
+            .collect()
     }
 
     /// 展开 `use`：拿部件当底子，自己写的盖上去，`when` 接在后面

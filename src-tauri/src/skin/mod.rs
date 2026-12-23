@@ -11,6 +11,7 @@ pub mod node;
 pub mod paint;
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use serde::Serialize;
@@ -81,6 +82,28 @@ const BUILT_IN: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/skins.rs")
 pub fn named(name: &str) -> Option<Skin> {
     let (_, json) = BUILT_IN.iter().find(|(known, _)| *known == name)?;
     Skin::read(json).ok()
+}
+
+/// 能用在悬浮窗里的皮肤，按该列出来的顺序：名字、内容
+pub fn for_float() -> Vec<(&'static str, Skin)> {
+    let read = |(name, json): &(&'static str, &str)| Some((*name, Skin::read(json).ok()?));
+    let mut all: Vec<_> = BUILT_IN.iter().filter_map(read).collect();
+    all.retain(|(_, skin)| skin.float);
+    all.sort_by_key(|(_, skin)| skin.order);
+    all
+}
+
+/// 设置里选的悬浮窗皮肤；没有这个了、或者不能用在悬浮窗里，就用第一个
+pub fn chosen(name: &str) -> (&'static str, Skin) {
+    let mut all = for_float();
+    let at = all.iter().position(|(known, _)| *known == name);
+    all.swap_remove(at.unwrap_or(0))
+}
+
+/// 选项的值写进条件里是什么字
+pub fn text(value: &serde_json::Value) -> String {
+    let text = value.as_str().map(str::to_owned);
+    text.unwrap_or_else(|| value.to_string())
 }
 
 /// 哪种字，多大（物理像素），数字是不是一样宽
@@ -180,15 +203,10 @@ macro_rules! cx {
 impl Player {
     /// `calm` 是减弱动画：样子直接换，也不一直转
     pub fn new(skin: Skin, dark: bool, calm: bool, fonts: Rc<dyn Fonts>, view: View) -> Self {
-        let text = |value: &serde_json::Value| {
-            value
-                .as_str()
-                .map_or_else(|| value.to_string(), str::to_owned)
-        };
-        let mut state: State = skin
-            .options
+        let options = skin.choose(&BTreeMap::new());
+        let mut state: State = options
             .iter()
-            .map(|(name, o)| (name.clone(), text(&o.default)))
+            .map(|(name, value)| (name.clone(), text(value)))
             .collect();
         state.extend(["open", "pressed"].map(|name| (name.to_owned(), "false".to_owned())));
         // 只有主窗口里能拖着调时间
@@ -443,7 +461,7 @@ mod tests {
             for (key, option) in &player.skin.options {
                 let values = match &option.choices[..] {
                     [] => vec!["true".to_owned(), "false".to_owned()],
-                    choices => choices.to_vec(),
+                    choices => choices.iter().map(|(value, _)| value.clone()).collect(),
                 };
                 options.push((key.clone(), values));
             }

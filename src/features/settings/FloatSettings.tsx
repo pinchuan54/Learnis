@@ -1,22 +1,11 @@
-import type { FloatFlow, FloatForm, FloatSkin } from '../../api/types';
+import type { FloatSkin } from '../../api/types';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { Switch } from '../../components/ui/Switch';
+import { chosenSkin, skinsFor } from '../../skin/skins';
 import { HotkeyField } from './HotkeyField';
 import { type PageProps, RangeField, Section, SettingRow } from './parts';
 import styles from './parts.module.css';
-
-const FLOAT_FORMS: { value: FloatForm; label: string }[] = [
-  { value: 'minimal', label: '极简' },
-  { value: 'flip', label: '翻页' },
-  { value: 'dial', label: '小圆表' },
-];
-
-const FLOAT_FLOWS: { value: FloatFlow; label: string }[] = [
-  { value: 'ruler', label: '刻度带' },
-  { value: 'minuteLine', label: '分钟线' },
-  { value: 'pulse', label: '秒脉搏' },
-  { value: 'none', label: '不显示' },
-];
+import { SkinOptions } from './SkinOptions';
 
 const FLOAT_SKINS: { value: FloatSkin; label: string }[] = [
   { value: 'light', label: '白' },
@@ -25,7 +14,7 @@ const FLOAT_SKINS: { value: FloatSkin; label: string }[] = [
 ];
 
 export function FloatSettings({ settings, save }: PageProps) {
-  const flip = settings.floatForm === 'flip';
+  const form = chosenSkin('float', settings.floatForm);
   return (
     <>
       <Section
@@ -62,57 +51,17 @@ export function FloatSettings({ settings, save }: PageProps) {
         </ul>
       </Section>
 
-      <Section title="外观" text="悬浮窗的右键菜单里也能直接换形态、时间流逝感和大小。">
+      <Section title="外观" text="形态、大小在悬浮窗的右键菜单里也能换。">
         <ul className={styles.group}>
           <SettingRow title="形态">
-            <SegmentedControl<FloatForm>
+            <SegmentedControl
               ariaLabel="形态"
-              options={FLOAT_FORMS}
-              value={settings.floatForm}
+              options={skinsFor('float')}
+              value={form}
               onChange={(floatForm) => save({ floatForm })}
             />
           </SettingRow>
-          <SettingRow
-            title="一直显示按钮"
-            hint="极简和翻页的开始 / 暂停按钮一直露着，不用先把鼠标移上去"
-            disabled={settings.floatForm === 'dial'}
-          >
-            <Switch
-              label="一直显示按钮"
-              checked={settings.floatPinButton}
-              onChange={(floatPinButton) => save({ floatPinButton })}
-            />
-          </SettingRow>
-          <SettingRow
-            title="时间流逝感"
-            hint="一直在动、表示时间在走的部分；翻页本身每秒翻一张，用不上这一项"
-            disabled={flip}
-          >
-            <SegmentedControl<FloatFlow>
-              ariaLabel="时间流逝感"
-              options={FLOAT_FLOWS}
-              value={settings.floatFlow}
-              onChange={(floatFlow) => save({ floatFlow })}
-            />
-          </SettingRow>
-          <SettingRow
-            title="显示今天的进度"
-            hint="极简是流动的底色，小圆表是进度环；正计时亮走过的，倒计时亮还剩的"
-            disabled={flip}
-          >
-            <Switch
-              label="显示今天的进度"
-              checked={settings.floatProgress}
-              onChange={(floatProgress) => save({ floatProgress })}
-            />
-          </SettingRow>
-          <SettingRow title="翻页底部的进度细线" hint="翻页单独设置，默认不显示" disabled={!flip}>
-            <Switch
-              label="翻页底部的进度细线"
-              checked={settings.floatFlipProgress}
-              onChange={(floatFlipProgress) => save({ floatFlipProgress })}
-            />
-          </SettingRow>
+          <SkinOptions name={form} settings={settings} save={save} />
           <SettingRow title="配色" hint="和 Learnis 的外观分开设置">
             <SegmentedControl<FloatSkin>
               ariaLabel="配色"

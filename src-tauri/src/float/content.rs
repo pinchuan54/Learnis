@@ -1,14 +1,17 @@
 //! 悬浮窗要显示的内容：从计时状态、设置和主窗口正在拨动的读数拼出来。
 //! 这些变了才重新拼一份，秒数由 [`Clock`] 自己往前走，不用每秒查数据库。
 
+use std::collections::BTreeMap;
+
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::stage::Pose;
-use crate::domain::settings::{self, FloatFlow, FloatForm, FloatSkin, Settings, TimerDisplay};
+use crate::domain::settings::{self, FloatSkin, Settings, TimerDisplay};
 use crate::domain::{Ctx, overview, plans};
 use crate::error::AppResult;
-use crate::skin::Reading;
+use crate::skin::{self, Reading};
 use crate::time::{day_start_ms, next_day};
 
 /// 今天已学多少：`at` 那一刻是 `studied_ms`，在计时就一直往前走
@@ -95,8 +98,9 @@ impl Source {
 /// 悬浮窗的样子，设置里选的
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Look {
-    pub skin: FloatForm,
-    pub options: Options,
+    pub skin: &'static str,
+    /// 皮肤自己的选项现在各是什么
+    pub options: BTreeMap<String, Value>,
     pub dark: bool,
     /// 大小，百分比
     pub scale: i64,
@@ -104,35 +108,6 @@ pub struct Look {
     /// 不用时变淡
     pub dim: bool,
     pub locked: bool,
-}
-
-/// 皮肤的选项
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Options {
-    pub flow: FloatFlow,
-    /// 显示今天的进度（翻页的细线单独一个开关）
-    pub today: bool,
-    /// 开始 / 暂停按钮一直显示
-    pub pin: bool,
-}
-
-impl Options {
-    /// 名字和值，和推给网页的一样
-    pub fn each(&self) -> [(&'static str, String); 3] {
-        [
-            ("flow", name(self.flow)),
-            ("today", self.today.to_string()),
-            ("pin", self.pin.to_string()),
-        ]
-    }
-}
-
-/// 枚举在设置里存成什么
-pub fn name(value: impl Serialize) -> String {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(name)) => name,
-        _ => String::new(),
-    }
 }
 
 /// 推给画面的一份：这一刻的读数和样子
@@ -175,7 +150,7 @@ impl Content {
             ..
         } = source;
         let plan_id = plan.as_ref().map(|plan| plan.id);
-        let form = settings.float_form;
+        let (name, skin) = skin::chosen(&settings.float_form);
         Self {
             clock: match live {
                 // 比数据库新、又是同一个计划，才听它的
@@ -191,15 +166,8 @@ impl Content {
             // 正 / 倒计时跟着主窗口的表，看的是别的计划也跟；主窗口不在「今天」页时用设置里的默认显示
             display: live.map_or(settings.timer_display, |live| live.display),
             look: Look {
-                skin: form,
-                options: Options {
-                    flow: settings.float_flow,
-                    today: match form {
-                        FloatForm::Flip => settings.float_flip_progress,
-                        _ => settings.float_progress,
-                    },
-                    pin: settings.float_pin_button && form != FloatForm::Dial,
-                },
+                skin: name,
+                options: skin.choose(&settings.skin_options),
                 dark: match settings.float_skin {
                     FloatSkin::Light => false,
                     FloatSkin::Dark => true,
@@ -353,17 +321,24 @@ pub(super) mod tests {
             settings::update(&conn, &patch).unwrap();
             Content::new(&source(&conn, 0), None, dark).look
         };
-        // 默认跟随系统
+        // 默认跟随系统，皮肤的选项用它自己的默认值
         let first = look(json!({}), true);
-        assert!(first.dark && first.options.today && !first.options.pin);
+        assert!(first.dark);
+        let options = json!({ "flow": "ruler", "pin": false, "today": true });
+        assert_eq!((first.skin, json!(first.options)), ("minimal", options));
         assert!(!look(json!({ "floatSkin": "light" }), true).dark);
-        let pinned = look(
-            json!({ "floatSkin": "dark", "floatPinButton": true }),
-            false,
+        let patch = json!({ "floatSkin": "dark", "skinOptions": { "pin": true } });
+        let pinned = look(patch, false);
+        assert!(pinned.dark && pinned.options["pin"] == true);
+        // 只有皮肤自己写了的选项；名字一样的几个皮肤共用
+        let flip = look(json!({ "floatForm": "flip" }), false).options;
+        assert_eq!(json!(flip), json!({ "line": false, "pin": true }));
+        // 没有这个皮肤、不认得的值，都用默认的
+        let patch = json!({ "floatForm": "没有这个", "skinOptions": { "flow": "没有这个" } });
+        let unknown = look(patch, false);
+        assert_eq!(
+            (unknown.skin, &unknown.options["flow"]),
+            ("minimal", &json!("ruler"))
         );
-        assert!(pinned.dark && pinned.options.pin);
-        // 翻页的进度细线单独一个开关；小圆表没有「按钮一直显示」
-        assert!(!look(json!({ "floatForm": "flip" }), false).options.today);
-        assert!(!look(json!({ "floatForm": "dial" }), false).options.pin);
     }
 }

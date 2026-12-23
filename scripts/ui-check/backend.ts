@@ -2,6 +2,7 @@
 import { emit } from '@tauri-apps/api/event';
 import type * as Api from '../../src/api/types';
 import { readingOf } from '../../src/lib/reading';
+import { optionsOf, SKINS } from '../../src/skin/skins';
 import { EPOCH } from './clock';
 import type { Scene } from './scenes';
 
@@ -29,12 +30,9 @@ const SETTINGS: Api.Settings = {
   floatAuto: true,
   floatHotkey: 'Ctrl+Shift+F11',
   floatForm: 'minimal',
-  floatFlow: 'ruler',
-  floatProgress: true,
-  floatFlipProgress: false,
+  skinOptions: {},
   floatSkin: 'dark',
   floatScale: 100,
-  floatPinButton: false,
   floatGrip: false,
   floatDim: false,
   floatLocked: false,
@@ -191,11 +189,7 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
     return {
       reading: readingOf(timerDisplay, today.targetMinutes * 60, studied, running, color),
       skin,
-      options: {
-        flow: settings.floatFlow,
-        today: skin === 'flip' ? settings.floatFlipProgress : settings.floatProgress,
-        pin: settings.floatPinButton && skin !== 'dial',
-      },
+      options: optionsOf(SKINS[skin], settings.skinOptions),
       dark,
       ax: 'end',
       ay: 'start',
@@ -206,8 +200,13 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
       locked: settings.floatLocked,
     };
   };
-  // at 是以前的页面对表用的
-  const pushFloat = () => void emit('float-view', { ...floatView(), at: Date.now() });
+  const pushFloat = () => {
+    const view = floatView();
+    // v0.3.8 的页面：用 at 对表，翻页的进度细线叫 today
+    const { line = view.options.today } = view.options;
+    const options = { ...view.options, today: line };
+    void emit('float-view', { ...view, options, at: Date.now() });
+  };
 
   const recent = Array.from({ length: 14 }, (_, i) => dateKey(EPOCH - (13 - i) * DAY));
   const summaries: Api.PlanSummary[] = plans.map((item) => ({
@@ -220,7 +219,12 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
 
   return {
     get_clock: (): Api.Clock => ({ nowMs: Date.now(), today: TODAY, timezone: 'Asia/Shanghai' }),
-    get_settings: () => settings,
+    get_settings: () => {
+      // v0.3.8 及以前，皮肤的选项各占一项
+      const { flow = 'ruler', today = true, line = false, pin = false } = settings.skinOptions;
+      const old = { floatFlow: flow, floatProgress: today, floatFlipProgress: line };
+      return { ...settings, ...old, floatPinButton: pin };
+    },
     get_autostart: () => true,
     list_timezones: () => ['Asia/Shanghai', 'Asia/Tokyo', 'Europe/London'],
     list_plans: ({ includeArchived }: { includeArchived: boolean }) =>

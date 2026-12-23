@@ -63,7 +63,7 @@ npm run check:ui -- --only=悬浮窗 # 只比名字里有这几个字的画面
 - **计时读数只有一份规则**：表上显示什么、进度到哪、什么时候变色、什么时候加「+」，主窗口由 `src/lib/readout.ts` 和 `src/lib/reading.ts` 算（拖动时每一帧都要），悬浮窗由后端 `src-tauri/src/float/reading.rs` 算。两边用同一张用例表 `src/lib/readout.cases.json` 测试，改规则先改这张表。
 - **主窗口要看时才建**：关到托盘就销毁，网页引擎跟着退出。销毁前页面交出自己停在哪，再打开时还原（`src-tauri/src/desktop/main_window.rs`、`src/layouts/useMainWindow.ts`）。所以要一直运行的事（提醒、跨天、快捷键）只能放后端；页面上关掉再打开还要在的临时状态用 `useKept`。
 - **悬浮窗只管画**：显示什么、窗口摆在哪都由后端定（`src-tauri/src/float/`）。画面有两种，网页的（`src/float.ts`）和原生的（`float/native.rs`，不开浏览器，目前只有 Windows），都只画推来的内容，报告自己量到多大、按在哪个部件上。Windows 上用原生的，开不起来时自动换成网页的并记进日志；其他平台用网页的。设环境变量 `LEARNIS_FLOAT=web` 只用网页的，对比、排查问题时用。
-- **计时器的样子是数据**：一个皮肤一个 JSON，放在 `skins/`，写明有哪些图层、各自跟着什么动。格式定义在 `src/skin/format.ts`，播放器有两个：网页的在 `src/skin/`（主窗口和网页版悬浮窗用），原生的在 `src-tauri/src/skin/`，都不针对某个皮肤写代码。怎么写一个皮肤见 [skins/README.md](skins/README.md)。
+- **计时器的样子是数据**：一个皮肤一个 JSON，放在 `skins/`，写明有哪些图层、各自跟着什么动，能用在主窗口还是悬浮窗、有哪些选项。放进去就会出现在设置和右键菜单里，不用改代码。格式定义在 `src/skin/format.ts`，播放器有两个：网页的在 `src/skin/`（主窗口和网页版悬浮窗用），原生的在 `src-tauri/src/skin/`，都不针对某个皮肤写代码。怎么写一个皮肤见 [skins/README.md](skins/README.md)。
 - **样子和手感分开**：主窗口里拖着调时间，走到哪由 `src/features/timer/dial/` 按 `feel/` 里的手感预设逐帧算好，交给播放器摆上去；皮肤只标明哪些图层能拖（`grab`）。没在拖时播放器自己播，不逐帧画。
 - **时间约定**：时间点存 UTC 毫秒；「哪一天」按设置中的时区计算，日界线为该时区 0 点，跨天的学习记录自动切分。
 - **计时可靠**：只记录开始 / 结束时间戳，关闭窗口、崩溃、重启都不会丢失计时。

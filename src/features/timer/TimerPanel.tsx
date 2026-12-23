@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../api/client';
 import { useClock, usePlans, useSettings, useTimerStatus } from '../../api/hooks';
-import type { DayPlanEntry, TimerDisplay, TimerStyle } from '../../api/types';
+import type { DayPlanEntry, TimerDisplay } from '../../api/types';
 import { ChevronRightIcon, PauseIcon, PlayIcon } from '../../components/icons';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { zonedTimeToMs } from '../../lib/dates';
 import { formatMinutes, formatSeconds } from '../../lib/format';
 import { useKept } from '../../lib/kept';
 import { planColorVar } from '../../lib/planColors';
+import { chosenSkin, skinsFor } from '../../skin/skins';
 import { AdjustBadge } from './AdjustBadge';
 import { useDialController } from './dial/useDialController';
 import { publishLiveLearned } from './liveLearned';
@@ -20,17 +21,12 @@ const DISPLAY_OPTIONS: { value: TimerDisplay; label: string }[] = [
   { value: 'countUp', label: '正计时' },
 ];
 
-const STYLE_OPTIONS: { value: TimerStyle; label: string }[] = [
-  { value: 'digital', label: '电子计时器' },
-  { value: 'analog', label: '物理秒表' },
-];
-
 /** 按住拖动计时器时，整页显示握拳的手 */
 const GRABBING_CLASS = 'dial-grabbing';
 
 /**
- * 今天的计时器：选计划、开始 / 暂停、正计时 / 倒计时、两种外观。
- * 两种外观都能拖动调整今天已学（#36），显示由拖动控制器按帧驱动。
+ * 今天的计时器：选计划、开始 / 暂停、正计时 / 倒计时、换外观（skins/ 里能用在主窗口的皮肤）。
+ * 拖动能调整今天已学（#36），读数由拖动控制器给出。
  */
 export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
   const { data: status } = useTimerStatus();
@@ -41,7 +37,7 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useKept<number | null>('timer.plan', null);
   const [display, setDisplay] = useKept<TimerDisplay | null>('timer.display', null);
-  const [style, setStyle] = useKept<TimerStyle | null>('timer.style', null);
+  const [style, setStyle] = useKept<string | null>('timer.style', null);
   const [busy, setBusy] = useState(false);
   const summaryRef = useRef<HTMLParagraphElement>(null);
 
@@ -55,7 +51,7 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
     choices[0]?.id ??
     null;
   const effectiveDisplay = display ?? settings?.timerDisplay ?? 'countDown';
-  const effectiveStyle = style ?? settings?.timerStyle ?? 'digital';
+  const effectiveStyle = chosenSkin('main', style ?? settings?.timerStyle ?? '');
 
   const runningSelected = running !== null && running.planId === selected;
   const entry = entries.find((item) => item.planId === selected);
@@ -128,7 +124,12 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
   return (
     <section className={styles.panel} aria-label="计时器">
       <div className={styles.dial}>
-        <SkinTimer key={effectiveStyle} name={effectiveStyle} controller={controller} />
+        <SkinTimer
+          key={effectiveStyle}
+          name={effectiveStyle}
+          saved={settings?.skinOptions}
+          controller={controller}
+        />
         <AdjustBadge controller={controller} owner={effectiveStyle} />
         <p className={styles.summary} ref={summaryRef} />
       </div>
@@ -175,7 +176,7 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
           <SegmentedControl
             ariaLabel="计时器外观"
             size="sm"
-            options={STYLE_OPTIONS}
+            options={skinsFor('main')}
             value={effectiveStyle}
             onChange={setStyle}
           />

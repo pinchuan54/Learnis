@@ -1,27 +1,36 @@
 import { useEffect, useRef } from 'react';
-import type { TimerStyle } from '../../api/types';
 import { readingOf } from '../../lib/reading';
 import { readout } from '../../lib/readout';
+import type { OptionValue } from '../../skin/format';
 import { Player } from '../../skin/player';
-import { SKINS, some } from '../../skin/skins';
+import { optionsOf, SKINS, some } from '../../skin/skins';
 import type { DialController, DialFrame } from './dial/controller';
 import { fadeInText } from './dial/fadeInText';
 import { listenGrips } from './dial/grips';
 import { between, type Place, placeOf, rolling, SWITCH } from './dial/place';
 import styles from './SkinTimer.module.css';
 
+const DEFAULTS = {};
+
+interface SkinTimerProps {
+  name: string;
+  /** 设置里存的皮肤选项 */
+  saved?: Record<string, OptionValue>;
+  controller: DialController;
+}
+
 /**
  * 今天页的计时器。样子由皮肤定；拖动的手感由 controller 算，这里每帧把算好的摆上去。
  * 平时走秒由播放器自己播，只有拖动、切换正 / 倒计时的途中、一位一位滚动的数字才逐帧画。
  */
-export function SkinTimer({ name, controller }: { name: TimerStyle; controller: DialController }) {
+export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const faceRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   const digitsRef = useRef<HTMLSpanElement>(null);
   const skin = SKINS[name];
-  /** 皮肤里自己写了时间，就不用在下面再写一遍 */
-  const written = some(skin, (layer) => layer.show);
+  /** 皮肤里有能拖的数字，就不用在下面再写一遍 */
+  const written = some(skin, (layer) => layer.show && layer.grab);
 
   useEffect(() => {
     const face = faceRef.current!;
@@ -38,6 +47,7 @@ export function SkinTimer({ name, controller }: { name: TimerStyle; controller: 
       const passed = last!.running ? (t - last!.t) / 1000 : 0;
       return turning ? place : placeOf({ ...last!, learnedLive: last!.learnedLive + passed });
     };
+    const options = optionsOf(skin, saved);
     const colors = { accent: '', overtime: '', page: '', card: '' };
     const player = new Player(face, skin, {
       theme: 'light',
@@ -63,7 +73,7 @@ export function SkinTimer({ name, controller }: { name: TimerStyle; controller: 
       const held = frame.mode !== 'idle' || turning !== null;
       player.update(
         reading,
-        { grab: owner === name ? (part ?? '') : '' },
+        { ...options, grab: owner === name ? (part ?? '') : '' },
         {
           ...(held && { turns: place.turns }),
           ...(rolls && { digits: rolling(place.reels) }),
@@ -109,13 +119,18 @@ export function SkinTimer({ name, controller }: { name: TimerStyle; controller: 
       leave();
       player.destroy();
     };
-  }, [controller, name, skin, written]);
+  }, [controller, name, saved, skin, written]);
 
   const label = <span className={styles.label} ref={labelRef} />;
   return (
     <div className={styles.timer} ref={rootRef}>
       {written && label}
-      <div className={styles.face} ref={faceRef} role={written ? 'group' : 'img'} />
+      <div
+        className={styles.face}
+        style={{ zoom: skin.main }}
+        ref={faceRef}
+        role={written ? 'group' : 'img'}
+      />
       {!written && (
         <div className={styles.readout}>
           {label}

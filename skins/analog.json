@@ -1,6 +1,8 @@
 {
   "format": 1,
   "name": "物理秒表",
+  "order": 2,
+  "main": 1,
   "font": {
     "family": "display",
     "weight": 600

@@ -43,10 +43,17 @@ export type Themed<T> = T | { light: T; dark: T };
 
 export interface Skin {
   format: 1;
+  /** 设置和菜单里显示的名字 */
   name: string;
+  /** 列出来时排在第几（0 ~ 255），没写的排在后面 */
+  order?: number;
+  /** 能用在主窗口：放大几倍 */
+  main?: number;
+  /** 能用在悬浮窗：按写的大小显示 */
+  float?: boolean;
   font: Font;
-  /** 这个皮肤自己的选项，设置页按它列出来；当前选中的值能写进条件 */
-  options?: Record<string, { label: string; default: boolean | string; choices?: string[] }>;
+  /** 这个皮肤自己的选项，设置页按它列出来；当前选中的值能写进条件。几个皮肤用同一个名字，就共用一个值 */
+  options?: Record<string, SkinOption>;
   /** 叫 page、card 的是页面和卡片的底色，主窗口会换成界面现在的 */
   colors: Record<string, Themed<Color>>;
   shadows?: Record<string, Themed<Shadow[]>>;
@@ -55,6 +62,15 @@ export interface Skin {
   /** 用好几次的图层，起个名字，用 use 引用 */
   parts?: Record<string, Layer>;
   root: Layer;
+}
+
+export type OptionValue = boolean | string;
+/** 开关；写了 choices 就是几个里选一个，每个写值和名字 */
+export interface SkinOption {
+  label: string;
+  hint?: string;
+  default: OptionValue;
+  choices?: [value: string, label: string][];
 }
 
 /** display 是软件显示时间用的字体，body 是正文字体；spacing 是字距，几个字宽 */

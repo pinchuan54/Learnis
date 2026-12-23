@@ -1,10 +1,20 @@
 {
   "format": 1,
   "name": "翻页",
+  "order": 2,
+  "float": true,
   "font": { "family": "display", "weight": 600, "spacing": -0.01 },
   "options": {
-    "today": { "label": "显示今天的进度", "default": false },
-    "pin": { "label": "一直显示按钮", "default": false }
+    "pin": {
+      "label": "一直显示按钮",
+      "hint": "开始 / 暂停按钮一直露着，不用先把鼠标移上去",
+      "default": false
+    },
+    "line": {
+      "label": "底部的进度细线",
+      "hint": "正计时亮走过的，倒计时亮还剩的",
+      "default": false
+    }
   },
   "colors": {
     "bg": { "light": "#ffffff", "dark": "#1d1d1f" },
@@ -178,7 +188,7 @@
         "clip": true,
         "opacity": 0,
         "when": [
-          { "if": "today", "set": { "opacity": 1 } },
+          { "if": "line", "set": { "opacity": 1 } },
           { "if": "under", "set": { "fill": "under" } },
           { "if": "open|pin", "set": { "left": 34 } }
         ],

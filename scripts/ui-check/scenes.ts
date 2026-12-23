@@ -73,12 +73,16 @@ const MAIN_MOVING = [
 ].map((row): Scene => ({ ...row, url: '/#/today', theme: 'dark' }));
 
 const FLOAT_FORMS = { 极简: 'minimal', 翻页: 'flip', 小圆表: 'dial' } as const;
+const OPTIONS: Partial<Settings> = {
+  skinOptions: { flow: 'minuteLine', today: false, pin: true, line: true },
+};
 const FLOAT: Omit<Row, 'url'>[] = [
   { name: '倒计时' },
   { name: '倒计时已超出', timer: 'over' },
   { name: '正计时已超出', timer: 'over', settings: COUNT_UP },
   { name: '没有目标', timer: 'noTarget' },
   { name: '暂停', timer: 'paused' },
+  { name: '换选项', settings: OPTIONS },
 ];
 /** 动画走到一半的样子。第 1000 毫秒走过一秒；鼠标第 100 毫秒停上去，再过 120 毫秒展开 */
 const HOVER = { hover: '.w, .shape > *' };
