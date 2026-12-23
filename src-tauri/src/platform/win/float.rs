@@ -32,7 +32,7 @@ pub fn float_handle<R: Runtime>(window: &WebviewWindow<R>) -> Option<FloatHandle
 impl FloatHandle {
     /// 被别的窗口盖住就放回最上层
     pub fn keep_topmost(&self) {
-        topmost::keep(self.0);
+        topmost::keep(&[self.0]);
     }
 
     pub fn cursor(&self) -> Option<CursorAt> {
