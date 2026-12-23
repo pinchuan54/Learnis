@@ -1,5 +1,5 @@
-/** 换字的动作：旧画面、新画面各摆一份，按 Change.parts 播一遍，播完只留下原来那一层 */
-import type { Change, ChangePart, Curve } from './format';
+/** 换字的动作：旧画面、新画面各摆一份，按 Change.parts 走一遍 */
+import type { Change, ChangePart, Curve, Num } from './format';
 
 export const curve = (c: Curve = 'linear') =>
   Array.isArray(c) ? `cubic-bezier(${c})` : c === 'inOut' ? 'ease-in-out' : c;
@@ -11,47 +11,38 @@ const div = (css: string, ...children: Node[]) => {
   return el;
 };
 
-/** 播 part；mirror 为 -1 时上下镜像；held 是跟着手走，不要快慢。只在自己那段时间看得见 */
-function act(el: HTMLElement, part: ChangePart, mirror: 1 | -1, held: boolean) {
-  const frame = (i: 0 | 1): Keyframe => ({
-    visibility: 'visible',
-    transform:
-      [
-        part.y &&
-          `translateY(${mirror * parseFloat(String(part.y[i]))}${typeof part.y[i] === 'number' ? 'px' : '%'})`,
-        part.turn && `rotateX(${mirror * part.turn[i]}deg)`,
-      ]
-        .filter(Boolean)
-        .join(' ') || 'none',
-    ...(part.opacity && { opacity: part.opacity[i] }),
-    ...(part.shade && { filter: `brightness(${1 - part.shade[i]})` }),
-  });
-  const [from, to] = part.time;
-  return el.animate([frame(0), frame(1)], {
-    delay: from * 1000,
-    duration: (to - from) * 1000,
-    easing: held ? 'linear' : curve(part.ease),
-  });
+/** part 走到自己那一段的 p（0 ~ 1）时的样子。mirror 为 -1 时上下镜像；100% 是 full 那么长 */
+function pose(part: ChangePart, p: number, mirror: 1 | -1, full = '100%'): Keyframe {
+  const mix = <T>([a, b]: [T, T], css: (v: T) => string) =>
+    `calc(${css(a)} * ${1 - p} + ${css(b)} * ${p})`;
+  const { y, turn, opacity, shade } = part;
+  const far = (v: Num) =>
+    typeof v === 'number' ? `${mirror * v}px` : `${(mirror * parseFloat(v)) / 100} * ${full}`;
+  const moves = [
+    y && `translateY(${mix(y, far)})`,
+    turn && `rotateX(${mix(turn, (v) => `${mirror * v}deg`)})`,
+  ];
+  return {
+    transform: moves.filter(Boolean).join(' ') || 'none',
+    ...(opacity && { opacity: mix(opacity, String) }),
+    ...(shade && { filter: `brightness(${mix(shade, (v) => String(1 - v))})` }),
+  };
 }
 
 const COVER = 'position:absolute;inset:0;';
 
-/**
- * 在 host 里播一遍换字。rest 是原来那一层（已经是新字），播的时候藏起来；
- * picture 给出旧画面或新画面的一份拷贝。held 是摆好了先不播，由外面说走到哪
- */
-export function play(
+/** 在 host 里给 change.parts 各摆一层旧画面或新画面，都先藏着；rest 是原来那一层，也藏起来 */
+function stand(
   host: HTMLElement,
   rest: HTMLElement,
   change: Change,
   picture: (which: 'old' | 'new') => HTMLElement,
   dir: 1 | -1,
-  held = false,
 ) {
   host.querySelector(':scope > .stage')?.remove();
   const stage = div(COVER + (change.perspective ? `perspective:${change.perspective}px` : ''));
   stage.className = 'stage';
-  const played = change.parts.map((part) => {
+  for (const part of change.parts) {
     const image = picture(part.show);
     let el = div(COVER, image);
     if (part.half) {
@@ -65,14 +56,34 @@ export function play(
     }
     el.style.visibility = 'hidden';
     stage.append(el);
-    return act(el, part, dir, held);
-  });
+  }
   host.append(stage);
   rest.style.visibility = 'hidden';
   if (change.fade) {
     const [a, b] = [change.fade * 100, 100 - change.fade * 100];
     host.style.maskImage = `linear-gradient(to bottom, transparent 0, #000 ${a}%, #000 ${b}%, transparent 100%)`;
   }
+  return stage;
+}
+
+/**
+ * 在 host 里播一遍换字，播完只留下 rest：原来那一层，已经是新字。
+ * picture 给出旧画面或新画面的一份拷贝
+ */
+export function play(
+  host: HTMLElement,
+  rest: HTMLElement,
+  change: Change,
+  picture: (which: 'old' | 'new') => HTMLElement,
+  dir: 1 | -1,
+) {
+  const stage = stand(host, rest, change, picture, dir);
+  const played = change.parts.map((part, i) => {
+    const [from, to] = part.time;
+    const frames = [0, 1].map((p) => ({ visibility: 'visible', ...pose(part, p, dir) }));
+    const [delay, duration] = [from * 1000, (to - from) * 1000];
+    return stage.children[i].animate(frames, { delay, duration, easing: curve(part.ease) });
+  });
   const last = played.reduce((a, b) =>
     (b.effect!.getComputedTiming().endTime as number) >
     (a.effect!.getComputedTiming().endTime as number)
@@ -80,25 +91,27 @@ export function play(
       : a,
   );
   last.onfinish = () => {
+    // 没播完又换了一次的，由后来的那次收尾
+    if (!stage.isConnected) return;
     stage.remove();
     host.style.maskImage = '';
     if (change.rest !== false) rest.style.visibility = '';
   };
-  if (held) for (const run of played) run.pause();
-  return played;
 }
 
 /** 位数变了，格子的宽度这样伸缩 */
 const GROW = { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
 
-/** 一位数滚到哪：现在的字、下一个字、滚了几成 */
-export type Rolling = [now: string, next: string, at: number];
+/** 一位数滚到哪：现在的字、下一个字、滚了几成。写了好几个的是接下来每 SAMPLE_MS 毫秒一个，由浏览器播 */
+export type Rolling = [now: string, next: string, at: number[]];
+export const SAMPLE_MS = 16;
 
-/** 一格：停着时的字；由软件掌着时，正滚的是哪两个字、它们的动画 */
+/** 一格：停着时的字；由软件掌着时，正滚的是哪两个字、摆着它们的 stage、各层的动画 */
 interface Slot {
   el: HTMLElement;
   char: string;
   pair: string;
+  stage?: HTMLElement;
   runs: Animation[];
 }
 
@@ -147,7 +160,7 @@ export class Chars {
     const rest = this.glyph(char);
     slot.el.replaceChildren(rest);
     slot.el.style.maskImage = '';
-    Object.assign(slot, { char, pair, runs: [] });
+    Object.assign(slot, { char, pair, stage: undefined, runs: [] });
     return rest;
   }
 
@@ -163,21 +176,48 @@ export class Chars {
     });
   }
 
-  /** 由软件逐帧说每一位滚到哪，digits 和 text 里的数字从右往左对 */
+  /** 由软件说每一位滚到哪，digits 和 text 里的数字从右往左对 */
   hold(text: string, digits: Rolling[]) {
     this.fit(text.length, false);
-    const length = Math.max(...this.change.parts.map((part) => part.time[1])) * 1000;
     let left = digits.length;
     for (let i = text.length - 1; i >= 0; i--) {
       const slot = this.slots[i];
-      const [now, next, at] = (/\d/.test(text[i]) && digits[--left]) || [text[i], '', 0];
-      const pair = at > 0 ? now + next : '';
+      const [now, next, at] = (/\d/.test(text[i]) && digits[--left]) || [text[i], '', []];
+      const pair = at.some((p) => p > 0) ? now + next : '';
       if (slot.char !== now || slot.pair !== pair) {
         const rest = this.put(slot, now, pair);
         const glyph = (which: 'old' | 'new') => this.glyph(which === 'old' ? now : next);
-        if (pair) slot.runs = play(slot.el, rest, this.change, glyph, 1, true);
+        if (pair) slot.stage = stand(slot.el, rest, this.change, glyph, 1);
       }
-      for (const run of slot.runs) run.currentTime = at * length;
+      if (slot.stage) slot.runs = this.roll(slot.stage, slot.runs, at);
     }
+  }
+
+  /** 把 stage 的各层摆到第一个位置；还有后面的就由浏览器接着播，播完停在最后。was 是原来的动画 */
+  private roll(stage: HTMLElement, was: Animation[], at: number[]) {
+    const { parts } = this.change;
+    const end = Math.max(...parts.map((part) => part.time[1]));
+    for (const run of was) run.cancel();
+    return parts.map((part, i) => {
+      const [from, to] = part.time;
+      const look = (p: number) => {
+        const mine = Math.min(1, Math.max(0, (p * end - from) / (to - from)));
+        const style = pose(part, mine, 1, `${this.line}em`);
+        // 一直看得见的不写 visibility：带上它，浏览器就不肯放到合成线程去播
+        if (from === 0 && to === end) return style;
+        const seen = p * end >= from && (p * end < to || to === end);
+        return { ...style, visibility: seen ? 'visible' : 'hidden' };
+      };
+      const el = stage.children[i] as HTMLElement;
+      el.style.visibility = '';
+      const run = el.animate([...at, at.at(-1)!].map(look), {
+        duration: at.length * SAMPLE_MS,
+        fill: 'forwards',
+      });
+      // 有后面的现在就开始走，不等下一帧。不动时也用动画而不是写样式，字才不会对齐到整像素、左右一跳
+      if (at.length > 1) run.startTime = document.timeline.currentTime;
+      else run.pause();
+      return run;
+    });
   }
 }

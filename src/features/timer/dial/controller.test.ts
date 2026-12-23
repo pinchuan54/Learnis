@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DAMPED_WHEEL, type FeelPreset } from '../feel/preset';
-import { DialController, type DialServerState } from './controller';
+import { SAMPLE_MS } from '../../../skin/change';
+import { DAMPED_WHEEL, type FeelPreset, tickOmega } from '../feel/preset';
+import { springStep } from '../feel/spring';
+import { DialController, type DialFrame, type DialServerState } from './controller';
 
 const FRAME = 1000 / 120;
 
@@ -133,7 +135,31 @@ describe('DialController 按需调度', () => {
   function flushOneRaf(nowMs?: number) {
     const entries = [...rafQueue.entries()];
     rafQueue.clear();
-    for (const [, cb] of entries) cb(nowMs ?? Date.now());
+    for (const [, cb] of entries) cb(nowMs ?? performance.now());
+  }
+
+  /** 按 60 帧推进 ms 毫秒，返回途中画的每一帧 */
+  function play(controller: DialController, ms: number) {
+    const frames: DialFrame[] = [];
+    const leave = controller.subscribe((frame) => void frames.push(frame));
+    for (let passed = 0; passed < ms; passed += 16) {
+      flushOneRaf();
+      vi.advanceTimersByTime(16);
+    }
+    leave();
+    return frames;
+  }
+
+  /** 屏幕每 16 毫秒刷新一次，每次看到数字滚到哪：最近画的那一帧，或者浏览器接着播到的位置 */
+  function seen(frames: DialFrame[]) {
+    const values: number[] = [];
+    let last = frames[0];
+    for (let t = last.t; t <= frames.at(-1)!.t; t += SAMPLE_MS) {
+      last = frames.find((frame) => frame.t === t) ?? last;
+      const { learnedShown, ahead = [learnedShown] } = last;
+      values.push(ahead[Math.min(ahead.length - 1, (t - last.t) / SAMPLE_MS)]);
+    }
+    return values;
   }
 
   afterEach(() => {
@@ -159,65 +185,93 @@ describe('DialController 按需调度', () => {
     controller.stop();
   });
 
-  it('电子计时器在短走秒预设下只在跨整秒时唤醒，收敛后停 rAF 等下一整秒', () => {
+  it.each([
+    ['数字一直在滚', DAMPED_WHEEL.tickMs],
+    ['滚一下就停', 250],
+  ])('走秒时一秒只画几帧，每一刻的位置和逐帧算的一样：%s', (_, tickMs) => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
     mockRaf();
-    const { controller } = setup(
-      { running: true, studiedAt: 1000 },
-      { ...DAMPED_WHEEL, tickMs: 250 },
-    );
+    const preset = { ...DAMPED_WHEEL, tickMs };
+    const { controller } = setup({ studiedSeconds: 100, studiedAt: 1000 }, preset);
     controller.start();
-    flushOneRaf();
-    // 刚同步完整秒，弹簧已静止：不再连续预约 rAF，而是预约下一次整秒唤醒
-    expect(rafQueue.size).toBe(0);
-    expect(vi.getTimerCount()).toBe(1);
+    const frames = play(controller, 6000);
+    expect(frames.length).toBeLessThan(6 * 8);
 
-    // 推进到下一整秒：定时器唤醒 rAF，弹簧收敛后停帧并预约下一次整秒
-    vi.advanceTimersByTime(1000);
-    expect(rafQueue.size).toBe(1);
-    let steps = 0;
-    while (rafQueue.size > 0 && steps < 60) {
-      vi.advanceTimersByTime(16);
-      flushOneRaf();
-      steps += 1;
-    }
-    expect(steps).toBeGreaterThan(1);
-    expect(steps).toBeLessThan(60);
-    expect(rafQueue.size).toBe(0);
-    expect(vi.getTimerCount()).toBe(1);
+    const values = seen(frames);
+    expect(values.length).toBeGreaterThan(300);
+    let [value, vel] = [100, 0];
+    values.forEach((shown, i) => {
+      expect(shown).toBeCloseTo(value, 3);
+      for (let ms = i * SAMPLE_MS; ms < (i + 1) * SAMPLE_MS; ms++) {
+        const target = 100 + Math.floor(ms / 1000);
+        const [x, v] = springStep(value - target, vel, tickOmega(preset), 0.001);
+        [value, vel] = [target + x, v];
+      }
+    });
     controller.stop();
   });
 
-  it('默认预设暂停后，走秒弹簧收敛即彻底停止 rAF 与定时器', () => {
+  it('正好跨过一秒时按下，数字照样滚过去', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
     mockRaf();
-    const { controller } = setup({ running: true, studiedSeconds: 100, studiedAt: 1000 });
+    const { controller } = setup({ studiedSeconds: 100, studiedAt: 1000 });
     controller.start();
     flushOneRaf();
-    // 跨过 1 秒启动走秒弹簧，随即暂停计时
     vi.advanceTimersByTime(1000);
-    flushOneRaf();
+    controller.grab('digital', 'minute', 60, Date.now());
+    const values = seen(play(controller, 400));
+    expect(values[0]).toBeLessThan(100.01);
+    expect(values.at(-1)).toBeGreaterThan(100.3);
+    expect(values.at(-1)).toBeLessThan(100.5);
+    controller.stop();
+  });
+
+  it('暂停后滚完就不再醒', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ studiedSeconds: 100, studiedAt: 1000 });
+    controller.start();
+    play(controller, 1100);
     controller.setServer({
       planId: 7,
       targetSeconds: 7500,
       display: 'countUp',
       running: false,
       studiedSeconds: 101,
-      studiedAt: 2000,
+      studiedAt: Date.now(),
       dayStartMs: -15 * 3600 * 1000,
     });
-    let steps = 0;
-    while (rafQueue.size > 0 && steps < 300) {
-      vi.advanceTimersByTime(16);
-      flushOneRaf();
-      steps += 1;
-    }
-    expect(steps).toBeGreaterThan(1);
-    expect(steps).toBeLessThan(300);
+    const frames = play(controller, 6000);
+    expect(frames.length).toBeLessThan(12);
+    expect(frames.at(-1)!.learnedShown).toBe(101);
     expect(rafQueue.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+    controller.stop();
+  });
+
+  it('停了很久再开始，数字从原来的地方接着滚，不往回跳', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const paused = { running: false, studiedSeconds: 100, studiedAt: 1000 };
+    const { controller } = setup(paused);
+    controller.start();
+    play(controller, 10000);
+    controller.setServer({
+      planId: 7,
+      targetSeconds: 7500,
+      display: 'countUp',
+      running: true,
+      studiedSeconds: 100,
+      studiedAt: Date.now(),
+      dayStartMs: -15 * 3600 * 1000,
+    });
+    const values = seen(play(controller, 3000));
+    expect(values[0]).toBe(100);
+    expect(values).toEqual([...values].sort((a, b) => a - b));
     controller.stop();
   });
 
