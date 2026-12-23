@@ -9,7 +9,7 @@ import { api } from './api/client';
 import type { FloatPart, FloatView } from './api/types';
 import './float.css';
 import { Player } from './skin/player';
-import { SKINS } from './skin/skins';
+import { chosenSkin, SKINS } from './skin/skins';
 import './styles/tokens.css';
 
 /** 鼠标停这么久（毫秒）才展开，单纯掠过不触发 */
@@ -46,7 +46,7 @@ function draw(next: FloatView) {
   if (fresh) {
     if (view) player.destroy();
     root.append(content);
-    player = new Player(shape, SKINS[skin], { theme, calm, onTap });
+    player = new Player(shape, SKINS[chosenSkin('float', skin)], { theme, calm, onTap });
   }
   view = next;
   player.setup.theme = theme;
