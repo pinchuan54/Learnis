@@ -93,6 +93,17 @@ export function TimerSettings({ settings, save }: PageProps) {
               onSave={(awayMinutes) => save({ awayMinutes })}
             />
           </SettingRow>
+          {/* 睡眠、关机回来也弹离开卡片，不受「离开时自动暂停」管，所以不跟着它变淡 */}
+          <SettingRow
+            title="扣除后接着计时"
+            hint="回来选「扣除」后从现在接着计时，关掉就保持暂停；睡眠、关机回来也一样"
+          >
+            <Switch
+              label="扣除后接着计时"
+              checked={settings.awayContinue}
+              onChange={(awayContinue) => save({ awayContinue })}
+            />
+          </SettingRow>
         </ul>
       </Section>
 

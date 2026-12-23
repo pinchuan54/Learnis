@@ -272,7 +272,7 @@ pub async fn get_away() -> Option<desktop::away::Away> {
 }
 
 /// 处理离开卡片（用离开的时刻认出是哪一次）：`keep` 为真时保留离开的时间、接着原来的计时，
-/// 否则不算这段、从现在开始计时
+/// 否则不算这段，按设置从现在开始计时或保持暂停
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn answer_away<R: Runtime>(app: AppHandle<R>, left_at: i64, keep: bool) -> AppResult<()> {

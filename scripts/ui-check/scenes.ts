@@ -1,5 +1,5 @@
 /** 要截的画面，一行一个；加场景只加一行，加皮肤不用改这里 */
-import type { Settings } from '../../src/api/types';
+import type { Away, Settings } from '../../src/api/types';
 import type { Skin } from '../../src/skin/format';
 
 export interface Scene {
@@ -33,6 +33,14 @@ type Row = Omit<Scene, 'theme'>;
 const ANALOG: Partial<Settings> = { timerStyle: 'analog' };
 const MATERIAL: Partial<Settings> = { windowMaterial: 'mica', windowOpacity: 30 };
 const COUNT_UP: Partial<Settings> = { timerDisplay: 'countUp' };
+/** 离开了 28 分钟，刚回来 */
+const AWAY: Away = {
+  sessionId: 1,
+  planId: 1,
+  leftAt: Date.UTC(2026, 11, 22, 7),
+  backAt: Date.UTC(2026, 11, 22, 7, 28),
+  idle: true,
+};
 
 const MAIN: Row[] = [
   { name: '月历-多个计划', url: '/#/' },
@@ -47,6 +55,13 @@ const MAIN: Row[] = [
   { name: '设置-悬浮窗', url: '/#/settings/float' },
   { name: '设置-计划', url: '/#/settings/plans' },
   { name: '设置-关于', url: '/#/settings/about' },
+  {
+    name: '离开卡片-扣除后保持暂停',
+    url: '/#/today',
+    timer: 'paused',
+    settings: { awayContinue: false },
+    replies: { get_away: AWAY },
+  },
 ];
 
 /** 拖着调时间、切换正 / 倒计时的途中。电子计时器拖的是分钟，物理秒表拖的是分针 */

@@ -4,11 +4,13 @@
 //!   离开的时间在用户确认前不算学习；
 //! - 睡眠、关机、退出程序留下的断档（计时心跳，#55）也算离开；
 //! - 回来（再动键鼠）时弹出卡片，窗口不在前台时同时发带按钮的系统通知：【保留】接上原来的计时，
-//!   离开的时间照算；【扣除】不算，从现在开始新的计时。不处理就保持暂停；直接开始计时当作扣除。
+//!   离开的时间照算；【扣除】不算，按设置从现在开始新的计时，或者保持暂停。
+//!   不处理就保持暂停；直接开始计时当作扣除。
 
 use std::sync::Mutex;
 
 use chrono::Utc;
+use rusqlite::Connection;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
@@ -181,7 +183,10 @@ fn show<R: Runtime>(app: &AppHandle<R>, away: &Away) {
     let Some(back_at) = away.back_at else {
         return;
     };
-    let Ok(ctx) = app.state::<Db>().with(|conn| Ctx::load(conn)) else {
+    let loaded = app
+        .state::<Db>()
+        .with(|conn| Ok((Ctx::load(conn)?, settings::get(conn)?)));
+    let Ok((ctx, settings)) = loaded else {
         return;
     };
     let title = format!(
@@ -193,12 +198,18 @@ fn show<R: Runtime>(app: &AppHandle<R>, away: &Away) {
         "{left}–{}，计时已在 {left} 暂停，要保留这段时间的计时吗？",
         format_moment(back_at, &ctx),
     );
+    // 和离开卡片（AwayCard.tsx）的按钮一致
+    let deduct = if settings.away_continue {
+        "扣除"
+    } else {
+        "扣除并暂停"
+    };
     let left_at = away.left_at;
     super::alert(
         app,
         &title,
         &body,
-        &[(ACTION_KEEP, "保留"), (ACTION_DEDUCT, "扣除")],
+        &[(ACTION_KEEP, "保留"), (ACTION_DEDUCT, deduct)],
         // 关掉通知不算选择，卡片留着，计时保持暂停
         move |app, action| {
             let Some(action) = action else {
@@ -211,7 +222,7 @@ fn show<R: Runtime>(app: &AppHandle<R>, away: &Away) {
     );
 }
 
-/// 用户处理离开卡片：`keep` 为真时接上原来的计时（离开的时间照算），否则从现在开始新的计时。
+/// 用户处理离开卡片：保留或扣除，见 [`settle`]。
 /// 用离开的时刻认出是哪一次离开（保留后同一次计时还可能再离开）；已经处理过
 /// （例如在界面和通知里各点了一次，或是点了旧通知）就什么也不做。
 pub fn answer<R: Runtime>(app: &AppHandle<R>, left_at: i64, keep: bool) -> AppResult<()> {
@@ -219,22 +230,30 @@ pub fn answer<R: Runtime>(app: &AppHandle<R>, left_at: i64, keep: bool) -> AppRe
         return Ok(());
     };
     let _ = app.emit(AWAY_EVENT, ());
-    let result = app.state::<Db>().with(|conn| {
-        let ctx = Ctx::load(conn)?;
-        if keep {
-            sessions::resume(conn, &ctx, away.session_id)?;
-        } else if sessions::running(conn)?.is_none() {
-            sessions::start(conn, &ctx, away.plan_id)?;
-        }
-        Ok(())
-    });
+    let result = app
+        .state::<Db>()
+        .with(|conn| settle(conn, &Ctx::load(conn)?, &away, keep));
     emit_timer_changed(app);
     result
 }
 
+/// `keep` 为真时接上原来的计时（离开的时间照算）；否则不算这段，按设置从现在开始新的计时，或者保持暂停
+fn settle(conn: &Connection, ctx: &Ctx, away: &Away, keep: bool) -> AppResult<()> {
+    if keep {
+        sessions::resume(conn, ctx, away.session_id)?;
+    } else if settings::get(conn)?.away_continue && sessions::running(conn)?.is_none() {
+        sessions::start(conn, ctx, away.plan_id)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+    use crate::domain::plans::{create, sample_input};
+    use crate::domain::testing::{conn, ctx_at, d, ms_at};
 
     const LIMIT: Option<i64> = Some(10 * MINUTE_MS);
     /// 10:10，最后一次动键鼠
@@ -316,5 +335,76 @@ mod tests {
             observe(Some(&back), false, LIMIT, now, now, unlocked),
             Step::None
         );
+    }
+
+    /// 2 日 9 点开始计时，10 点离开；`goes_on` 是设置里的「扣除后接着计时」
+    fn left_at_ten(goes_on: bool) -> (Connection, Away) {
+        let mut conn = conn();
+        let input = sample_input(600, "2026-11-01", "2026-11-30");
+        let plan = create(&mut conn, &ctx_at("2026-11-01", 0), &input).unwrap();
+        settings::update(&conn, &json!({ "awayContinue": goes_on })).unwrap();
+        let session = sessions::start(&conn, &ctx_at("2026-11-02", 9), plan.id).unwrap();
+        let left_at = ms_at("2026-11-02", 10);
+        sessions::stop_at(&conn, &ctx_at("2026-11-02", 11), left_at).unwrap();
+        let away = Away {
+            session_id: session.id,
+            plan_id: plan.id,
+            left_at,
+            ..away(Some(ms_at("2026-11-02", 11)))
+        };
+        (conn, away)
+    }
+
+    /// 每条记录的起止
+    fn records(conn: &Connection) -> Vec<(i64, Option<i64>)> {
+        sessions::list_overlapping(conn, 0, i64::MAX, i64::MAX)
+            .unwrap()
+            .iter()
+            .map(|session| (session.start_at, session.end_at))
+            .collect()
+    }
+
+    #[test]
+    fn deduct_starts_a_new_timer_from_now() {
+        let (conn, away) = left_at_ten(true);
+        settle(&conn, &ctx_at("2026-11-02", 11), &away, false).unwrap();
+        let before = (ms_at("2026-11-02", 9), Some(away.left_at));
+        assert_eq!(records(&conn), [before, (ms_at("2026-11-02", 11), None)]);
+    }
+
+    #[test]
+    fn deduct_stays_paused_when_switched_off() {
+        let (conn, away) = left_at_ten(false);
+        // 隔天才回来：昨天的不变，今天从 0 开始
+        let ctx = ctx_at("2026-11-03", 8);
+        settle(&conn, &ctx, &away, false).unwrap();
+        assert_eq!(
+            records(&conn),
+            [(ms_at("2026-11-02", 9), Some(away.left_at))]
+        );
+        let studied =
+            sessions::studied_by_plan_day(&conn, &ctx, d("2026-11-02"), d("2026-11-03")).unwrap();
+        assert_eq!(studied.get(&(away.plan_id, d("2026-11-02"))), Some(&3600));
+        assert_eq!(studied.get(&(away.plan_id, d("2026-11-03"))), None);
+    }
+
+    #[test]
+    fn keep_goes_on_with_the_same_timer_either_way() {
+        for goes_on in [true, false] {
+            let (conn, away) = left_at_ten(goes_on);
+            settle(&conn, &ctx_at("2026-11-02", 11), &away, true).unwrap();
+            assert_eq!(records(&conn), [(ms_at("2026-11-02", 9), None)]);
+        }
+    }
+
+    #[test]
+    fn deduct_leaves_a_running_timer_alone() {
+        for goes_on in [true, false] {
+            let (conn, away) = left_at_ten(goes_on);
+            sessions::start(&conn, &ctx_at("2026-11-02", 11), away.plan_id).unwrap();
+            let before = records(&conn);
+            settle(&conn, &ctx_at("2026-11-02", 12), &away, false).unwrap();
+            assert_eq!(records(&conn), before);
+        }
     }
 }

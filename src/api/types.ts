@@ -230,6 +230,8 @@ export interface Settings {
   awayPause: boolean;
   /** 键鼠多少分钟没动算离开（3 ~ 60） */
   awayMinutes: number;
+  /** 扣除离开的时间后，从现在接着计时；关掉就保持暂停 */
+  awayContinue: boolean;
   /** 月历下方显示图例（各颜色的含义） */
   showCalendarLegend: boolean;
   /** 顶部导航左上角显示应用名称（关闭后只显示标志） */
