@@ -69,6 +69,13 @@ describe('带时区的时刻', () => {
     expect(dateKeyOf(ms, 'UTC')).toBe('2026-11-13');
   });
 
+  it('可以精确到秒', () => {
+    const ms = zonedTimeToMs('2026-11-14', '01:02:03', 'Asia/Shanghai');
+    expect(ms).toBe(Date.UTC(2026, 10, 13, 17, 2, 3));
+    expect(formatTimeOfDay(ms + 999, 'Asia/Shanghai', true)).toBe('01:02:03');
+    expect(formatTimeOfDay(ms, 'Asia/Shanghai')).toBe('01:02');
+  });
+
   it('夏令时前后偏移正确', () => {
     // 纽约 2026-03-08 凌晨 2 点进入夏令时
     expect(zonedTimeToMs('2026-03-08', '01:00', 'America/New_York')).toBe(Date.UTC(2026, 2, 8, 6));

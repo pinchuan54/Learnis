@@ -102,9 +102,9 @@ export const api = {
   getTimerStatus: () => call<TimerStatus>('get_timer_status'),
   startTimer: (planId: number) => call<TimerStatus>('start_timer', { planId }),
   stopTimer: () => call<TimerStatus>('stop_timer'),
-  /** 拖动计时器后记一笔手动修正；resume 为真时接着开始新的一段计时 */
-  addCorrection: (planId: number, seconds: number, resume: boolean) =>
-    call<TimerStatus>('add_correction', { planId, seconds, resume }),
+  /** 拖动计时器后记一笔手动修正；heldMs 是计时中按住了多久，不算学习，撤销时是负数 */
+  addCorrection: (planId: number, seconds: number, heldMs: number) =>
+    call<TimerStatus>('add_correction', { planId, seconds, heldMs }),
   clearCorrection: (planId: number, date: string) =>
     call<void>('clear_correction', { planId, date }),
   addSession: (input: SessionInput) => call<Session>('add_session', { input }),

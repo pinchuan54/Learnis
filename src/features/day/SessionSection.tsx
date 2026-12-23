@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { useToast } from '../../components/ui/toast/ToastContext';
 import { useNow } from '../../hooks/useNow';
 import { formatTimeOfDay } from '../../lib/dates';
-import { formatSeconds } from '../../lib/format';
+import { formatDuration } from '../../lib/format';
 import { planColorVar } from '../../lib/planColors';
 import blocks from '../../styles/blocks.module.css';
 import { SessionSheet } from './SessionSheet';
@@ -57,7 +57,7 @@ export function SessionSection({
                     {formatTimeOfDay(session.startAt, timeZone)} –{' '}
                     {session.endAt === null ? '现在' : formatTimeOfDay(session.endAt, timeZone)}
                     <span className={styles.duration}>
-                      {formatSeconds((end - session.startAt) / 1000)}
+                      {formatDuration((end - session.startAt - session.heldMs) / 1000)}
                     </span>
                   </span>
                   <span className={blocks.rowMeta}>
@@ -114,7 +114,7 @@ export function SessionSection({
                     手动修正
                     <span className={styles.duration}>
                       {sign}
-                      {formatSeconds(Math.abs(correction.seconds))}
+                      {formatDuration(Math.abs(correction.seconds))}
                     </span>
                   </span>
                   <span className={blocks.rowMeta}>

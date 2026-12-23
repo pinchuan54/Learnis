@@ -19,9 +19,8 @@ function setup(overrides: Partial<DialServerState> = {}, preset: FeelPreset = DA
   const calls: string[] = [];
   const controller = new DialController(
     {
-      stopTimer: async () => calls.push('stop'),
-      addCorrection: async (planId, seconds, resume) =>
-        calls.push(`correction ${planId} ${seconds} ${resume}`),
+      addCorrection: async (planId, seconds, heldMs) =>
+        calls.push(`correction ${planId} ${seconds} ${heldMs}`),
       refresh: async () => calls.push('refresh'),
       onError: (error) => {
         throw error;
@@ -48,18 +47,18 @@ function dragMinutes(controller: DialController, minutes: number, ms: number, t0
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('DialController', () => {
-  it('按住先暂停，松手时当场记修正并接着计时，请求按顺序发出', async () => {
+  it('按住时表停住、不发请求，松手时一次记下修正和按住了多久，接着计时', async () => {
     const { controller, calls } = setup();
     controller.tick(1000);
     controller.grab('digital', 'minute', 60, 1000);
     // 按住期间计时停住
     expect(controller.learnedAt(5000)).toBeCloseTo(3181, 5);
-    // 停表请求先完成也不刷新：界面仍当作在计时，暂停按钮和顶部胶囊不变
     await flush();
-    expect(calls).toEqual(['stop']);
+    expect(calls).toEqual([]);
     const t = dragMinutes(controller, 2.4, 400, 1000);
-    // 帧数据带着计划和拖动中的已学，顶部胶囊跟着走
+    // 帧数据带着计划和拖动中的已学，顶部胶囊跟着走；界面仍当作在计时
     const frame = controller.tick(t);
+    expect(frame?.running).toBe(true);
     expect(frame?.planId).toBe(7);
     expect((frame?.learnedLive ?? 0) + (frame?.offset ?? 0)).toBeGreaterThan(3181 + 60);
     // 停住一会儿再松手：顺着方向落到 +3 分钟
@@ -69,7 +68,37 @@ describe('DialController', () => {
     expect(controller.learnedAt(t + 1300)).toBeCloseTo(3181 + 180 + 1, 5);
     await flush();
     await flush();
-    expect(calls).toEqual(['stop', 'correction 7 180 true', 'refresh']);
+    expect(calls).toEqual([`correction 7 180 ${Math.round(t + 300 - 1000)}`, 'refresh']);
+  });
+
+  it('只按一下不拖，也要记下按住了多久', async () => {
+    const { controller, calls } = setup();
+    controller.grab('digital', 'minute', 60, 1000);
+    controller.release(1250);
+    expect(controller.learnedAt(2250)).toBeCloseTo(3182, 5);
+    await flush();
+    expect(calls).toEqual(['correction 7 0 250', 'refresh']);
+  });
+
+  it('按住时在别处暂停了：界面跟着停，松手后不重新开始', async () => {
+    const { controller, calls } = setup();
+    controller.grab('digital', 'minute', 60, 1000);
+    controller.setServer({ ...server, running: false, studiedSeconds: 3182, studiedAt: 2000 });
+    expect(controller.tick(2000)?.running).toBe(false);
+    controller.release(3000);
+    expect(controller.tick(3000)?.running).toBe(false);
+    expect(controller.learnedAt(9000)).toBe(controller.learnedAt(3000));
+    await flush();
+    expect(calls).toEqual([]);
+  });
+
+  it('按住时换了计划，按住的时间不记到新计划上', async () => {
+    const { controller, calls } = setup();
+    controller.grab('digital', 'minute', 60, 1000);
+    controller.setServer({ ...server, planId: 8, running: false });
+    controller.release(3000);
+    await flush();
+    expect(calls).toEqual([]);
   });
 
   it('倒计时下把剩余往上拨等于少学，徽标显示这一轮的合计', async () => {
@@ -86,7 +115,7 @@ describe('DialController', () => {
       canUndo: true,
     });
     await flush();
-    expect(calls).toEqual(['correction 7 -180 false', 'refresh']);
+    expect(calls).toEqual(['correction 7 -180 0', 'refresh']);
   });
 
   it('撤销整轮：发出相反的修正，本地合计马上退回去', async () => {
@@ -100,11 +129,74 @@ describe('DialController', () => {
     await flush();
     await flush();
     expect(calls).toEqual([
-      'correction 7 5 false',
-      'correction 7 60 false',
-      'correction 7 -65 false',
+      'correction 7 5 0',
+      'correction 7 60 0',
+      'correction 7 -65 0',
       'refresh',
     ]);
+  });
+
+  /** 按住 1 秒拖 +3 分钟，松手 2 秒后再按住 0.5 秒拖 +1 分钟 */
+  function dragTwice(controller: DialController) {
+    controller.tick(0);
+    controller.grab('digital', 'minute', 60, 0);
+    dragMinutes(controller, 2.4, 400, 0);
+    controller.release(1000);
+    controller.tick(1000);
+    for (let t = 1000; t < 3000; t += 10) controller.tick(t);
+    controller.grab('digital', 'minute', 60, 3000);
+    controller.drag(50, 3100);
+    controller.release(3500);
+  }
+
+  it('撤销整轮连按住的时间一起还，数字、指针当时不跳，最后像没拖过一样', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { controller, calls } = setup({ studiedAt: 0 });
+    dragTwice(controller);
+    for (let t = 3500; t <= 4500; t += 10) controller.tick(t);
+    vi.setSystemTime(4500);
+    const before = controller.tick(4500)!;
+    controller.undo();
+    const after = controller.tick(4500)!;
+    expect(after.learnedLive + after.offset).toBeCloseTo(before.learnedLive + before.offset, 5);
+    expect(after.learnedShown + after.offset).toBeCloseTo(before.learnedShown + before.offset, 5);
+    // 仍按分钟那一栏滚，秒不跟着转几百格
+    expect(after.unit).toBe(60);
+
+    // 一路往回滑，没有哪一帧突然跳
+    let last = after.learnedLive + after.offset;
+    for (let t = 4508; t <= 8500; t += 8) {
+      const { learnedLive, offset } = controller.tick(t)!;
+      expect(Math.abs(learnedLive + offset - last)).toBeLessThan(6);
+      last = learnedLive + offset;
+    }
+    expect(last).toBeCloseTo(3180 + 8.5, 1);
+    vi.useRealTimers();
+    await flush();
+    await flush();
+    const seconds = calls.map((call) => Number(call.split(' ')[2]));
+    expect(calls.slice(-2)).toEqual([`correction 7 ${-seconds[0] - seconds[1]} -1500`, 'refresh']);
+  });
+
+  it('撤销前已经暂停：只退修正', async () => {
+    const { controller, calls } = setup({ studiedAt: 0 });
+    dragTwice(controller);
+    controller.setServer({ ...server, running: false, studiedAt: 4000 });
+    controller.undo();
+    await flush();
+    await flush();
+    expect(calls.at(-2)).toMatch(/^correction 7 -\d+ 0$/);
+  });
+
+  it('上一轮按住的时间不会在下一轮撤销时还回来', async () => {
+    const { controller, calls } = setup({ studiedAt: 0 });
+    dragTwice(controller);
+    for (let t = 3500; t <= 12000; t += 50) controller.tick(t);
+    controller.nudge('digital', 'minute', 60, 1, 12000);
+    controller.undo();
+    await flush();
+    await flush();
+    expect(calls.at(-2)).toBe('correction 7 -60 0');
   });
 
   it('不能扣到 0 以下', () => {
@@ -346,6 +438,7 @@ describe('DialController 按需调度', () => {
   });
 
   it('按着时窗口被藏起来，当作松手：接着计时，不再算在拖', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     const { controller, calls } = setup({ studiedAt: Date.now() });
     const modes: string[] = [];
     controller.subscribe(({ mode }) => {
@@ -353,12 +446,13 @@ describe('DialController 按需调度', () => {
     });
     controller.grab('digital', 'minute', 60, Date.now());
     controller.tick(Date.now());
+    vi.advanceTimersByTime(800);
     controller.setVisible(false);
     expect(modes[0]).toBe('drag');
     expect(modes.at(-1)).not.toBe('drag');
     await flush();
     await flush();
-    expect(calls).toEqual(['stop', 'correction 7 0 true', 'refresh']);
+    expect(calls).toEqual(['correction 7 0 800', 'refresh']);
   });
 
   it('订阅者返回 true 时继续推进 rAF，返回 false 后停止', () => {

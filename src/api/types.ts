@@ -57,6 +57,8 @@ export interface Session {
   startAt: number;
   /** 为空表示正在计时 */
   endAt: number | null;
+  /** 拖着调时间时按住了多久（毫秒），不算学习 */
+  heldMs: number;
   source: SessionSource;
   note: string;
 }

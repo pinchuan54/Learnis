@@ -138,18 +138,18 @@
 
 **前端：计算和界面**
 
-| 要做什么                                     | 用哪个                                                                                                      |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 日期加减、差几天、怎么称呼，时刻和日期互换   | `src/lib/dates.ts`：`addDays`、`diffDays`、`dayName`、`formatTimeOfDay`、`zonedTimeToMs` 等                 |
-| 时长、百分比写成字                           | `src/lib/format.ts`：`formatClock`、`formatMinutes`、`formatSeconds`、`formatPercent` 等                    |
-| 表上这一刻显示什么                           | `src/lib/readout.ts` 的 `readout`；交给皮肤的整份读数用 `src/lib/reading.ts` 的 `readingOf`                 |
-| 每秒跳一次                                   | `src/hooks/useNow.ts` 的 `useNow`，窗口看不见时自己停                                                       |
-| 按钮、开关、分段选择、选日期、输时长、进度环 | `src/components/ui/`：`Button`、`Switch`、`SegmentedControl`、`DatePicker`、`DurationInput`、`ProgressRing` |
-| 弹出面板、提示条                             | `Sheet`（焦点、Esc 都管好了）、`useToast`                                                                   |
-| 表单的一行、设置页的一行                     | `Field`；`src/features/settings/parts.tsx` 的 `Section`、`SettingRow`、`RangeField`                         |
-| 图标                                         | `src/components/icons.tsx`                                                                                  |
-| 颜色、字号、间距、圆角、动效                 | `src/styles/tokens.css`、`src/styles/palette.css` 的变量                                                    |
-| 分组列表、徽标、空状态，整页的版式           | `src/styles/blocks.module.css`、`src/styles/page.module.css`                                                |
+| 要做什么                                     | 用哪个                                                                                                                     |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 日期加减、差几天、怎么称呼，时刻和日期互换   | `src/lib/dates.ts`：`addDays`、`diffDays`、`dayName`、`formatTimeOfDay`、`zonedTimeToMs` 等                                |
+| 时长、百分比写成字                           | `src/lib/format.ts`：`formatClock`、`formatMinutes`、`formatSeconds`（到分）、`formatDuration`（到秒）、`formatPercent` 等 |
+| 表上这一刻显示什么                           | `src/lib/readout.ts` 的 `readout`；交给皮肤的整份读数用 `src/lib/reading.ts` 的 `readingOf`                                |
+| 每秒跳一次                                   | `src/hooks/useNow.ts` 的 `useNow`，窗口看不见时自己停                                                                      |
+| 按钮、开关、分段选择、选日期、输时长、进度环 | `src/components/ui/`：`Button`、`Switch`、`SegmentedControl`、`DatePicker`、`DurationInput`、`ProgressRing`                |
+| 弹出面板、提示条                             | `Sheet`（焦点、Esc 都管好了）、`useToast`                                                                                  |
+| 表单的一行、设置页的一行                     | `Field`；`src/features/settings/parts.tsx` 的 `Section`、`SettingRow`、`RangeField`                                        |
+| 图标                                         | `src/components/icons.tsx`                                                                                                 |
+| 颜色、字号、间距、圆角、动效                 | `src/styles/tokens.css`、`src/styles/palette.css` 的变量                                                                   |
+| 分组列表、徽标、空状态，整页的版式           | `src/styles/blocks.module.css`、`src/styles/page.module.css`                                                               |
 
 **后端**
 
@@ -324,7 +324,9 @@
   - 什么时候再考虑：主窗口要整天开着用，或者占用成了实际困扰。先拿「今天」一页做原型比较。
 - **表上显示几，前后端各算一份。** 主窗口拖动时每一帧都要，来不及问后端。用同一张用例表保证两边一样。
   - 什么时候再考虑：主窗口不再需要逐帧算。那时只留后端的。
-- **计时只记开始和结束的时刻，外加心跳。** 关窗口、崩溃、重启都不会丢，关机、睡眠留下的断档也看得出来。拖着调的时间另记一笔修正，不改原来的记录。
+- **计时只记开始和结束的时刻、按住了多久，外加心跳。** 关窗口、崩溃、重启都不会丢，关机、睡眠留下的断档也看得出来。拖着调的时间另记一笔修正，不改开始和结束。
+  - 按住了多久：拖着调时间时手按着的那几秒不算学习，记在同一条记录上，统计时扣掉。以前没地方记，只能按住就停、松手再开始，一次计时断成很多条「0 分钟」（[#126](https://github.com/pinchuan54/Learnis/issues/126)）。
+  - 放弃的：折进修正，修正就不再是用户拖了多少；挪开始时间，记录就不真实了。
 - **设置整份存成一个 JSON。** 加一项设置不用动数据库。代价是改名、改取值时要认得旧的（见「硬边界」）。
 - **改完数据，所有查询重新读一遍，不逐个推算哪些受影响。** 数据在本机、量也小，这样最不容易漏。
   - 什么时候再考虑：记录多到每改一次都感觉得到卡。

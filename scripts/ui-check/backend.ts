@@ -87,8 +87,8 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
 
   // ---------- 今天 ----------
   const ago = (minutes: number) => EPOCH - minutes * MINUTE;
-  const auto = { source: 'timer', note: '' } as const;
-  const manual = { source: 'manual', note: '精听第 12 课' } as const;
+  const auto = { heldMs: 0, source: 'timer', note: '' } as const;
+  const manual = { heldMs: 0, source: 'manual', note: '精听第 12 课' } as const;
   const endAt = timer === 'paused' ? EPOCH : null;
   const current: Api.Session = { id: 3, planId: 1, startAt: ago(65.6), endAt, ...auto };
   const sessions: Api.Session[] = [
@@ -130,7 +130,7 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
     const ratio = date < TODAY ? RATIOS[(Number(date.slice(8)) * 3 + id) % 7] : 0;
     const mine = sessions.filter((session) => session.planId === id);
     const studiedSeconds = isToday
-      ? sum(mine, (session) => ((session.endAt ?? EPOCH) - session.startAt) / 1000) +
+      ? sum(mine, ({ startAt, endAt, heldMs }) => ((endAt ?? EPOCH) - startAt - heldMs) / 1000) +
         (id === 1 ? corrections[0].seconds : 0)
       : targetMinutes * 60 * ratio;
     const minutes = { baseMinutes, incomingMinutes, outgoingMinutes: 0, targetMinutes };
@@ -250,9 +250,10 @@ export function createBackend(scene: Scene): Record<string, (args: never) => unk
       running: plans.length && timer !== 'paused' ? current : null,
       planToday: plans.length ? entryOn(plans[0], TODAY) : null,
     }),
-    // 拖着调时间：按住先停表，松手记一条修正
+    // 拖着调时间：松手记一笔修正，按住的时间不算学习。v0.4.1 及以前的页面按住先停表，不给 heldMs
     stop_timer: nothing,
-    add_correction: ({ seconds }: { seconds: number }) => {
+    add_correction: ({ seconds, heldMs = 0 }: { seconds: number; heldMs?: number }) => {
+      current.heldMs += heldMs;
       corrections[0] = { ...corrections[0], seconds: corrections[0].seconds + seconds };
     },
     get_countdown_reminder: nothing,

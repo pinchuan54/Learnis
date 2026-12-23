@@ -29,9 +29,11 @@ use crate::time::resolve_timezone;
 #[derive(Default)]
 struct WatchState {
     session_id: Option<i64>,
-    /// 开始时今天的目标还没完成（已经超额后再开始的计时不提醒）
+    /// 拖着调时间按住了多久：变了就是刚调过，归零提醒像新开始的计时那样重新算
+    held_ms: i64,
+    /// 开始（或调过）时今天的目标还没完成（已经超额后再开始的计时不提醒）
     started_below_target: bool,
-    /// 这次计时已经学到了今天的目标（每次计时只提醒一次）
+    /// 之后已经学到了今天的目标（只提醒一次）
     target_reached: bool,
     long_session_notified: bool,
     last_tooltip: String,
@@ -151,7 +153,8 @@ pub(super) fn format_minutes(minutes: i64) -> String {
 /// 一次检查后要执行的动作
 #[derive(Debug, Default, PartialEq)]
 struct Actions {
-    running_session: Option<i64>,
+    /// 和上次检查时是同一次计时，中间也没有拖着调过；不是就收起之前的归零提醒
+    same_session: Option<i64>,
     countdown_reminder: Option<CountdownReminder>,
     /// 需要提醒休息时，为已连续计时的分钟数
     long_session_minutes: Option<i64>,
@@ -164,16 +167,20 @@ impl WatchState {
     fn observe(&mut self, snapshot: &Snapshot) -> Actions {
         let mut actions = Actions::default();
         let running = snapshot.status.running.as_ref();
-        actions.running_session = running.map(|session| session.id);
 
         let tooltip = match (running, &snapshot.status.plan_today) {
             (Some(session), Some(progress)) => {
                 let target_seconds = progress.target_minutes * 60;
                 if self.session_id != Some(session.id) {
+                    self.long_session_notified = false;
+                } else if self.held_ms == session.held_ms {
+                    actions.same_session = self.session_id;
+                }
+                if actions.same_session.is_none() {
                     self.session_id = Some(session.id);
+                    self.held_ms = session.held_ms;
                     self.started_below_target = progress.studied_seconds < target_seconds;
                     self.target_reached = false;
-                    self.long_session_notified = false;
                 }
                 let name = snapshot.plan_name.as_deref().unwrap_or("计划");
 
@@ -247,7 +254,7 @@ pub fn refresh_now<R: Runtime>(app: &AppHandle<R>) {
 
     // 以下调用都在锁外：托盘、窗口、通知接口在后台线程里会等主线程处理，
     // 持锁等待时主线程若也在调用本函数（托盘菜单、快捷键），两边会互相卡住。
-    reminder::dismiss_stale(app, actions.running_session);
+    reminder::dismiss_stale(app, actions.same_session);
     if let Some(countdown) = actions.countdown_reminder {
         reminder::show(app, countdown);
     }
@@ -290,6 +297,7 @@ mod tests {
                     plan_id: 1,
                     start_at: 0,
                     end_at: None,
+                    held_ms: 0,
                     source: SessionSource::Timer,
                     note: String::new(),
                 }),
@@ -301,6 +309,14 @@ mod tests {
                 studied_ms: studied_minutes * MINUTE_MS,
             },
         }
+    }
+
+    /// 这次计时到现在一共按住了多久
+    fn held(mut snapshot: Snapshot, held_ms: i64) -> Snapshot {
+        if let Some(session) = &mut snapshot.status.running {
+            session.held_ms = held_ms;
+        }
+        snapshot
     }
 
     fn idle() -> Snapshot {
@@ -357,11 +373,11 @@ mod tests {
             })
         );
         // 计时仍在进行，只提醒不暂停
-        assert_eq!(reached.running_session, Some(7));
+        assert_eq!(reached.same_session, Some(7));
 
         let later = state.observe(&snapshot_at(7, 90, 125, 150));
         assert_eq!(later.countdown_reminder, None);
-        assert_eq!(later.running_session, Some(7));
+        assert_eq!(later.same_session, Some(7));
     }
 
     #[test]
@@ -418,6 +434,44 @@ mod tests {
         state.observe(&snapshot_at(9, 0, 90, 60));
         let reached = state.observe(&snapshot_at(9, 30, 90, 90));
         assert_eq!(reached.countdown_reminder.map(|r| r.session_id), Some(9));
+    }
+
+    #[test]
+    fn dragging_back_below_target_dismisses_and_reminds_again() {
+        let mut state = WatchState::default();
+        state.observe(&snapshot_at(7, 0, 60, 30));
+        let reached = state.observe(&snapshot_at(7, 30, 60, 60));
+        assert!(reached.countdown_reminder.is_some());
+
+        // 扣回 10 分钟：卡片收起，再到点重新提醒
+        let dragged = state.observe(&held(snapshot_at(7, 31, 60, 50), 3000));
+        assert_eq!(dragged.same_session, None);
+        assert_eq!(dragged.countdown_reminder, None);
+        let before = state.observe(&held(snapshot_at(7, 40, 60, 59), 3000));
+        assert_eq!(before.same_session, Some(7));
+        assert_eq!(before.countdown_reminder, None);
+        let again = state.observe(&held(snapshot_at(7, 41, 60, 60), 3000));
+        assert_eq!(again.countdown_reminder.map(|r| r.session_id), Some(7));
+    }
+
+    #[test]
+    fn dragging_past_target_does_not_remind() {
+        let mut state = WatchState::default();
+        state.observe(&snapshot_at(7, 0, 60, 30));
+        let dragged = state.observe(&held(snapshot_at(7, 1, 60, 70), 3000));
+        assert_eq!(dragged.countdown_reminder, None);
+        let later = state.observe(&held(snapshot_at(7, 5, 60, 74), 3000));
+        assert_eq!(later.countdown_reminder, None);
+    }
+
+    #[test]
+    fn dragging_does_not_remind_to_rest_again() {
+        let mut state = WatchState::default();
+        state.observe(&snapshot_at(7, 0, 0, 0));
+        let rest = state.observe(&snapshot_at(7, 180, 0, 180));
+        assert_eq!(rest.long_session_minutes, Some(180));
+        let dragged = state.observe(&held(snapshot_at(7, 181, 0, 170), 3000));
+        assert_eq!(dragged.long_session_minutes, None);
     }
 
     #[test]

@@ -6,14 +6,9 @@ import { Field } from '../../components/ui/Field';
 import forms from '../../components/ui/forms.module.css';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/toast/ToastContext';
-import {
-  addDays,
-  dateKeyOf,
-  formatDayLabel,
-  formatTimeOfDay,
-  zonedTimeToMs,
-} from '../../lib/dates';
-import { formatSeconds } from '../../lib/format';
+import { dateKeyOf, formatDayLabel, formatTimeOfDay } from '../../lib/dates';
+import { formatDuration } from '../../lib/format';
+import { sessionRange } from './sessionRange';
 import styles from './SessionSheet.module.css';
 
 interface SessionSheetProps {
@@ -69,22 +64,24 @@ function SessionForm({
   const baseDate = session ? dateKeyOf(session.startAt, timeZone) : date;
   const [planId, setPlanId] = useState<number | null>(session?.planId ?? plans[0]?.id ?? null);
   const [start, setStart] = useState(
-    session ? formatTimeOfDay(session.startAt, timeZone) : '09:00',
+    session ? formatTimeOfDay(session.startAt, timeZone, true) : '09:00',
   );
   const [end, setEnd] = useState(
-    session?.endAt ? formatTimeOfDay(session.endAt, timeZone) : '10:00',
+    session?.endAt ? formatTimeOfDay(session.endAt, timeZone, true) : '10:00',
   );
   const [note, setNote] = useState(session?.note ?? '');
   const addSession = useAddSession();
   const updateSession = useUpdateSession();
   const toast = useToast();
 
-  // 结束时间不晚于开始时间时，视为跨过 0 点到了第二天
-  const crossesMidnight = end <= start;
-  const startAt = zonedTimeToMs(baseDate, start, timeZone);
-  const endAt = zonedTimeToMs(crossesMidnight ? addDays(baseDate, 1) : baseDate, end, timeZone);
-  const durationSeconds = (endAt - startAt) / 1000;
-  const valid = planId !== null && durationSeconds > 0 && start !== '' && end !== '';
+  const { startAt, endAt, nextDay, seconds } = sessionRange(
+    baseDate,
+    start,
+    end,
+    timeZone,
+    session,
+  );
+  const valid = planId !== null && endAt > startAt && start !== '' && end !== '';
   const pending = addSession.isPending || updateSession.isPending;
 
   const submit = () => {
@@ -92,7 +89,7 @@ function SessionForm({
     const input = { planId, startAt, endAt, note };
     const options = {
       onSuccess: () => {
-        toast.show(session ? '记录已修改' : `已补录 ${formatSeconds(durationSeconds)}`, 'success');
+        toast.show(session ? '记录已修改' : `已补录 ${formatDuration(seconds)}`, 'success');
         onDone();
       },
       onError: toast.error,
@@ -130,15 +127,17 @@ function SessionForm({
           <input
             className={forms.input}
             type="time"
+            step="1"
             value={start}
             required
             onChange={(event) => setStart(event.target.value)}
           />
         </Field>
-        <Field label="结束时间" hint={crossesMidnight ? '早于开始时间，按第二天计算' : undefined}>
+        <Field label="结束时间" hint={nextDay ? '早于开始时间，按第二天计算' : undefined}>
           <input
             className={forms.input}
             type="time"
+            step="1"
             value={end}
             required
             onChange={(event) => setEnd(event.target.value)}
@@ -157,7 +156,7 @@ function SessionForm({
       </Field>
 
       <p className={styles.duration}>
-        时长 <strong>{durationSeconds > 0 ? formatSeconds(durationSeconds) : '—'}</strong>
+        时长 <strong>{endAt > startAt ? formatDuration(seconds) : '—'}</strong>
       </p>
 
       <div className={styles.actions}>

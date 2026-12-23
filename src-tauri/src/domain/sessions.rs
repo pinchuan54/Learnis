@@ -2,7 +2,7 @@
 //!
 //! 计时只记录开始和结束时间戳；正在进行的计时 `end_at` 为空，并由计时监视定期记心跳。
 //! 程序崩溃、安装更新后很快重开，计时接着走；关机、睡眠这类长时间断档，
-//! 计时停在断档开始处（见 [`keep_alive`]）。
+//! 计时停在断档开始处（见 [`keep_alive`]）。拖着调时间时不断开，只记下按住了多久（见 [`hold`]）。
 
 use std::collections::HashMap;
 
@@ -13,7 +13,7 @@ use super::Ctx;
 use super::model::{Session, SessionInput, SessionSource};
 use super::{corrections, plans};
 use crate::error::{AppError, AppResult};
-use crate::time::{day_start_ms, next_day, split_by_day};
+use crate::time::{date_of, day_start_ms, next_day, split_by_day};
 
 /// 短于 1 秒的计时视为误触，暂停时直接丢弃
 const MIN_SESSION_MS: i64 = 1000;
@@ -23,7 +23,8 @@ const HEARTBEAT_MS: i64 = 10_000;
 /// 心跳断开超过这么久，说明期间关机、睡眠或程序没在运行
 const STALE_MS: i64 = 2 * 60_000;
 
-const SELECT_SESSION: &str = "SELECT id, plan_id, start_at, end_at, source, note FROM sessions";
+const SELECT_SESSION: &str =
+    "SELECT id, plan_id, start_at, end_at, held_ms, source, note FROM sessions";
 
 fn map_session(row: &Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -31,8 +32,9 @@ fn map_session(row: &Row) -> rusqlite::Result<Session> {
         plan_id: row.get(1)?,
         start_at: row.get(2)?,
         end_at: row.get(3)?,
-        source: SessionSource::parse(&row.get::<_, String>(4)?),
-        note: row.get(5)?,
+        held_ms: row.get(4)?,
+        source: SessionSource::parse(&row.get::<_, String>(5)?),
+        note: row.get(6)?,
     })
 }
 
@@ -78,7 +80,7 @@ pub fn stop(conn: &Connection, ctx: &Ctx) -> AppResult<Option<Session>> {
     let Some(session) = running(conn)? else {
         return Ok(None);
     };
-    if ctx.now_ms - session.start_at < MIN_SESSION_MS {
+    if ctx.now_ms - session.start_at - session.held_ms < MIN_SESSION_MS {
         conn.execute("DELETE FROM sessions WHERE id = ?1", [session.id])?;
         return Ok(None);
     }
@@ -140,6 +142,44 @@ pub fn resume(conn: &Connection, ctx: &Ctx, id: i64) -> AppResult<Session> {
         params![ctx.now_ms, id],
     )?;
     get(conn, id)
+}
+
+/// 拖着调时间按住了 `held_ms`，刚松手：记在这个计划正在进行的计时上，不算学习。撤销时是负数，还回去。
+/// 按住时计时可能已经在别处停了，那就什么也不做。
+///
+/// 按住的时间都记在计时开始的那一天。昨天开始的计时在这里切开，按住的那段留在两条之间；
+/// 撤销时再接回一条。
+pub fn hold(conn: &Connection, ctx: &Ctx, plan_id: i64, held_ms: i64) -> AppResult<()> {
+    let Some(session) = running(conn)?.filter(|session| session.plan_id == plan_id) else {
+        return Ok(());
+    };
+    if held_ms > 0 && date_of(session.start_at, ctx.tz) < ctx.today {
+        stop_at(conn, ctx, ctx.now_ms - held_ms)?;
+        start(conn, ctx, plan_id)?;
+        return Ok(());
+    }
+    let held = session.held_ms + held_ms;
+    if held < 0 {
+        let cut: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM sessions WHERE plan_id = ?1 AND end_at = ?2",
+                [plan_id, session.start_at + held],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(id) = cut {
+            delete(conn, session.id)?;
+            resume(conn, ctx, id)?;
+            return Ok(());
+        }
+    }
+    let longest = (ctx.now_ms - session.start_at).max(0);
+    // 顺便记心跳：之后断档时停下的时刻不会早于按住的这段
+    conn.execute(
+        "UPDATE sessions SET held_ms = ?1, alive_at = ?2, updated_at = ?2 WHERE id = ?3",
+        params![held.clamp(0, longest), ctx.now_ms, session.id],
+    )?;
+    Ok(())
 }
 
 /// 计时心跳，由计时监视每秒调用：给正在进行的计时记下「还在走」的时刻。
@@ -224,20 +264,24 @@ pub fn add_manual(conn: &Connection, ctx: &Ctx, input: &SessionInput) -> AppResu
     get(conn, conn.last_insert_rowid())
 }
 
-/// 修改已结束的记录（计时器或补录产生的都可以）
+/// 修改已结束的记录（计时器或补录产生的都可以）。改了时间就以填的为准，不再扣按住的时间
 pub fn update(conn: &Connection, ctx: &Ctx, id: i64, input: &SessionInput) -> AppResult<Session> {
     let session = get(conn, id)?;
     if session.end_at.is_none() {
         return Err(AppError::conflict("正在计时的记录不能修改，请先暂停"));
     }
     validate_input(conn, ctx, input, Some(id))?;
+    let moved = (input.start_at, Some(input.end_at)) != (session.start_at, session.end_at);
+    let held_ms = if moved { 0 } else { session.held_ms };
     conn.execute(
-        "UPDATE sessions SET plan_id = ?1, start_at = ?2, end_at = ?3, note = ?4, updated_at = ?5
-         WHERE id = ?6",
+        "UPDATE sessions SET plan_id = ?1, start_at = ?2, end_at = ?3, held_ms = ?4, note = ?5,
+                updated_at = ?6
+         WHERE id = ?7",
         params![
             input.plan_id,
             input.start_at,
             input.end_at,
+            held_ms,
             input.note.trim(),
             ctx.now_ms,
             id
@@ -286,7 +330,7 @@ pub fn studied_by_plan_day(
 }
 
 /// 统计 `[from, to]` 日期范围内，各计划每天学了多少毫秒：学习记录加上手动修正。
-/// 跨日界线的记录按日界线切开分别计入；正在进行的计时算到当前时刻。
+/// 跨日界线的记录按日界线切开分别计入；正在进行的计时算到当前时刻。按住的时间从开始那天扣。
 /// 修正后小于 0 的（例如扣过时间后又删了学习记录）按 0 计。
 pub fn studied_ms_by_plan_day(
     conn: &Connection,
@@ -305,6 +349,10 @@ pub fn studied_ms_by_plan_day(
         }
         for (date, ms) in split_by_day(start, end, ctx.tz) {
             *totals.entry((session.plan_id, date)).or_default() += ms;
+        }
+        if session.start_at >= range_start {
+            let date = date_of(session.start_at, ctx.tz);
+            *totals.entry((session.plan_id, date)).or_default() -= session.held_ms;
         }
     }
     for (key, seconds) in corrections::by_plan_day(conn, from, to)? {
@@ -459,6 +507,177 @@ mod tests {
             get(&conn, session.id).unwrap().end_at,
             Some(ms_at("2026-11-02", 10))
         );
+    }
+
+    fn all(conn: &Connection) -> Vec<Session> {
+        list_overlapping(conn, 0, i64::MAX, i64::MAX).unwrap()
+    }
+
+    fn studied_ms(conn: &Connection, ctx: &Ctx, plan_id: i64, date: &str) -> i64 {
+        studied_ms_by_plan_day(conn, ctx, d(date), d(date))
+            .unwrap()
+            .get(&(plan_id, d(date)))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn holding_many_times_keeps_one_record_and_exact_total() {
+        let (conn, plan_id) = setup();
+        let ctx = ctx_at("2026-11-02", 9);
+        let started = start(&conn, &ctx, plan_id).unwrap();
+        // 走 700 毫秒，按住 1234 毫秒，反复 5 次
+        let mut now = ctx.now_ms;
+        for _ in 0..5 {
+            now += 700 + 1234;
+            hold(&conn, &Ctx::new(now, ctx.tz), plan_id, 1234).unwrap();
+        }
+        let end = Ctx::new(now + 700, ctx.tz);
+        assert_eq!(studied_ms(&conn, &end, plan_id, "2026-11-02"), 6 * 700);
+
+        stop(&conn, &end).unwrap();
+        let [session] = all(&conn).try_into().unwrap();
+        assert_eq!(
+            (session.id, session.start_at, session.end_at),
+            (started.id, ctx.now_ms, Some(end.now_ms))
+        );
+        assert_eq!(session.held_ms, 5 * 1234);
+        assert_eq!(studied_ms(&conn, &end, plan_id, "2026-11-02"), 6 * 700);
+    }
+
+    #[test]
+    fn timer_from_yesterday_is_cut_once_and_undo_joins_it_again() {
+        let (conn, plan_id) = setup();
+        let yesterday = Ctx::new(ms_at("2026-11-02", 23), ctx_at("2026-11-02", 0).tz);
+        start(&conn, &yesterday, plan_id).unwrap();
+        // 当天按住过 3 秒，记在当天
+        let at = |ms: i64| Ctx::new(ms, yesterday.tz);
+        hold(&conn, &at(yesterday.now_ms + 60_000), plan_id, 3000).unwrap();
+
+        // 过了 0 点再按住 5 秒：切开一次，之后不再切
+        let midnight = ms_at("2026-11-03", 0);
+        hold(&conn, &at(midnight + 65_000), plan_id, 5000).unwrap();
+        hold(&conn, &at(midnight + 80_000), plan_id, 2000).unwrap();
+        assert_eq!(all(&conn).len(), 2);
+        let now = at(midnight + 90_000);
+        let day = |date| studied_ms(&conn, &now, plan_id, date);
+        assert_eq!(day("2026-11-02"), HOUR_MS - 3000);
+        assert_eq!(day("2026-11-03"), 90_000 - 7000);
+
+        // 撤销这两下：接回一条，像没调过一样
+        hold(&conn, &now, plan_id, -7000).unwrap();
+        let [session] = all(&conn).try_into().unwrap();
+        assert_eq!((session.end_at, session.held_ms), (None, 3000));
+        assert_eq!(day("2026-11-02"), HOUR_MS - 3000);
+        assert_eq!(day("2026-11-03"), 90_000);
+    }
+
+    #[test]
+    fn holding_across_midnight_counts_on_neither_day() {
+        let (conn, plan_id) = setup();
+        start(&conn, &ctx_at("2026-11-02", 23), plan_id).unwrap();
+        // 23:59:58 按下，00:00:03 松手
+        let released = ctx_at("2026-11-03", 0);
+        let released = Ctx::new(released.now_ms + 3000, released.tz);
+        hold(&conn, &released, plan_id, 5000).unwrap();
+        let now = Ctx::new(released.now_ms + 10_000, released.tz);
+        assert_eq!(
+            studied_ms(&conn, &now, plan_id, "2026-11-02"),
+            HOUR_MS - 2000
+        );
+        assert_eq!(studied_ms(&conn, &now, plan_id, "2026-11-03"), 10_000);
+    }
+
+    #[test]
+    fn hold_does_nothing_unless_this_plan_is_running() {
+        let (mut conn, plan_id) = setup();
+        let ctx = ctx_at("2026-11-02", 9);
+        let other = create(
+            &mut conn,
+            &ctx,
+            &sample_input(60, "2026-11-01", "2026-11-30"),
+        )
+        .unwrap();
+        start(&conn, &ctx, plan_id).unwrap();
+        let later = ctx_at("2026-11-02", 10);
+        hold(&conn, &later, other.id, 5000).unwrap();
+        assert_eq!(all(&conn)[0].held_ms, 0);
+
+        // 按住时在别处暂停了：不重新开始，也不改那条记录
+        stop(&conn, &later).unwrap();
+        hold(&conn, &later, plan_id, 5000).unwrap();
+        hold(&conn, &later, plan_id, -5000).unwrap();
+        assert!(running(&conn).unwrap().is_none());
+        assert_eq!(all(&conn)[0].held_ms, 0);
+    }
+
+    #[test]
+    fn held_time_stays_within_the_record() {
+        let (conn, plan_id) = setup();
+        let ctx = ctx_at("2026-11-02", 9);
+        start(&conn, &ctx, plan_id).unwrap();
+        let now = Ctx::new(ctx.now_ms + 4000, ctx.tz);
+        hold(&conn, &now, plan_id, 9000).unwrap();
+        assert_eq!(all(&conn)[0].held_ms, 4000);
+        // 断档时停在最后一次心跳，不早于松手
+        assert_eq!(alive_at(&conn), Some(now.now_ms));
+        hold(&conn, &now, plan_id, -9000).unwrap();
+        assert_eq!(all(&conn)[0].held_ms, 0);
+
+        // 一直按着，没学到 1 秒：当误触丢弃
+        hold(&conn, &now, plan_id, 3500).unwrap();
+        assert!(stop(&conn, &now).unwrap().is_none());
+        assert!(all(&conn).is_empty());
+    }
+
+    #[test]
+    fn keeping_time_away_keeps_held_time() {
+        let (conn, plan_id) = setup();
+        let session = start(&conn, &ctx_at("2026-11-02", 9), plan_id).unwrap();
+        hold(&conn, &ctx_at("2026-11-02", 10), plan_id, 5000).unwrap();
+        stop(&conn, &ctx_at("2026-11-02", 11)).unwrap();
+        let back = ctx_at("2026-11-02", 12);
+        resume(&conn, &back, session.id).unwrap();
+        assert_eq!(
+            studied_ms(&conn, &back, plan_id, "2026-11-02"),
+            3 * HOUR_MS - 5000
+        );
+    }
+
+    #[test]
+    fn editing_keeps_held_time_until_the_times_change() {
+        let (mut conn, plan_id) = setup();
+        let ctx = ctx_at("2026-11-02", 9);
+        let other = create(
+            &mut conn,
+            &ctx,
+            &sample_input(60, "2026-11-01", "2026-11-30"),
+        )
+        .unwrap();
+        start(&conn, &ctx, plan_id).unwrap();
+        let end = Ctx::new(ctx.now_ms + 61_234, ctx.tz);
+        hold(&conn, &end, plan_id, 5000).unwrap();
+        let session = stop(&conn, &end).unwrap().unwrap();
+
+        let mut input = SessionInput {
+            plan_id: other.id,
+            start_at: session.start_at,
+            end_at: end.now_ms,
+            note: "粒子".into(),
+        };
+        let renamed = update(&conn, &end, session.id, &input).unwrap();
+        assert_eq!(
+            renamed,
+            Session {
+                plan_id: other.id,
+                note: "粒子".into(),
+                ..session
+            }
+        );
+
+        input.end_at -= 1234;
+        let moved = update(&conn, &end, session.id, &input).unwrap();
+        assert_eq!((moved.end_at, moved.held_ms), (Some(input.end_at), 0));
     }
 
     #[test]

@@ -102,7 +102,7 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
 
   if (choices.length === 0) return null;
 
-  // 开始 / 暂停也走拖动控制器的请求队列，保证和拖动产生的「暂停 / 接着计时」按顺序执行
+  // 开始 / 暂停也走拖动控制器的请求队列，保证和拖动产生的修正按顺序执行
   const toggle = () => {
     if (selected === null) return;
     setBusy(true);

@@ -155,23 +155,17 @@ pub async fn stop_timer(db: State<'_, Db>) -> AppResult<TimerStatus> {
     })
 }
 
-/// 拖动计时器后记一笔手动修正（秒）。`resume` 为真时（按住前计时在走）接着开始新的一段计时：
-/// 按住期间计时已经暂停，调整用掉的时间不计入。两步在同一次调用里完成。
+/// 拖动计时器后记一笔手动修正（秒）。`held_ms` 是计时中按住了多久，不算学习；撤销时是负数，还回去
 #[tauri::command]
 pub async fn add_correction(
     db: State<'_, Db>,
     plan_id: i64,
     seconds: i64,
-    resume: bool,
+    held_ms: i64,
 ) -> AppResult<TimerStatus> {
     db.with(|conn| {
         let ctx = Ctx::load(conn)?;
-        if seconds != 0 {
-            corrections::add_today(conn, &ctx, plan_id, seconds)?;
-        }
-        if resume && sessions::running(conn)?.is_none() {
-            sessions::start(conn, &ctx, plan_id)?;
-        }
+        corrections::adjust(conn, &ctx, plan_id, seconds, held_ms)?;
         overview::timer_status(conn, &ctx)
     })
 }
