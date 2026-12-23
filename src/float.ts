@@ -49,7 +49,7 @@ function draw(next: FloatView) {
     player = new Player(shape, SKINS[skin], { theme, calm, onTap });
   }
   view = next;
-  player.theme = theme;
+  player.setup.theme = theme;
   player.update(next.reading, { ...options, ...hand });
   if (fresh) player.el.append(grip);
   if (button) button.ariaLabel = next.reading.state.running ? '暂停计时' : '开始计时';

@@ -3,7 +3,7 @@ import { UndoIcon } from '../../components/icons';
 import { formatSeconds } from '../../lib/format';
 import { mod } from '../../lib/math';
 import { springStep } from './feel/spring';
-import type { DialController, DialOwner } from './dial/controller';
+import type { DialController } from './dial/controller';
 import { BADGE_SLOTS, type BadgeSlot, badgeDigits } from './dial/reels';
 import styles from './AdjustBadge.module.css';
 
@@ -24,15 +24,9 @@ interface SlotState {
 
 /**
  * 这一轮调整的合计（#36）：只有符号和数字，每一位像主计时器一样滚动，位数变化时宽度平滑伸缩；
- * 加是绿色、减是红色。松手后带撤销图标（整轮撤销）。只出现在正在操作的那个表下面。
+ * 加是绿色、减是红色。松手后带撤销图标（整轮撤销）。只出现在正在操作的那个皮肤（owner）下面。
  */
-export function AdjustBadge({
-  controller,
-  owner,
-}: {
-  controller: DialController;
-  owner: DialOwner;
-}) {
+export function AdjustBadge({ controller, owner }: { controller: DialController; owner: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const signRefs = useRef<Partial<Record<Tone, HTMLSpanElement | null>>>({});
   const slotRefs = useRef<Partial<Record<BadgeSlot, HTMLSpanElement | null>>>({});

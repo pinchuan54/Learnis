@@ -1,6 +1,7 @@
 //! 悬浮窗这一刻显示什么：表上的数、今天的进度、第几轮、颜色。皮肤只管样子，规则都在这里。
 //!
-//! 读数规则和主窗口的 `src/lib/readout.ts` 是同一套，两边的测试读同一张表 `src/lib/readout.cases.json`。
+//! 主窗口拖动时每一帧都要，来不及问后端，所以 `src/lib/readout.ts` 和 `src/lib/reading.ts` 里有同一套规则，
+//! 两边的测试读同一张表 `src/lib/readout.cases.json`。
 
 use super::colors;
 use crate::domain::settings::TimerDisplay;
@@ -121,6 +122,7 @@ impl Reading {
                     format!("{sign}{m}:{s:02}")
                 },
                 hm: format!("{sign}{h}:{m:02}"),
+                hh: format!("{h:02}"),
                 h: if h > 0 { h.to_string() } else { String::new() },
                 mm: format!("{m:02}"),
                 ss: format!("{s:02}"),
@@ -168,6 +170,8 @@ mod tests {
         target: i64,
         learned: i64,
         shown: Shown,
+        /// 交给皮肤的那份里，这几项该是什么
+        reading: serde_json::Map<String, serde_json::Value>,
     }
 
     #[derive(Deserialize)]
@@ -198,6 +202,11 @@ mod tests {
                 "{}",
                 case.name
             );
+            let whole = reading(case.learned as f64, case.target, case.display);
+            let whole = serde_json::to_value(whole).unwrap();
+            for (key, value) in &case.reading {
+                assert_eq!(&whole[key], value, "{}的 {key}", case.name);
+            }
         }
     }
 

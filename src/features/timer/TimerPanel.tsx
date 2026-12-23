@@ -10,10 +10,9 @@ import { formatMinutes, formatSeconds } from '../../lib/format';
 import { useKept } from '../../lib/kept';
 import { planColorVar } from '../../lib/planColors';
 import { AdjustBadge } from './AdjustBadge';
-import { AnalogStopwatch } from './AnalogStopwatch';
-import { DigitalDisplay } from './DigitalDisplay';
 import { useDialController } from './dial/useDialController';
 import { publishLiveLearned } from './liveLearned';
+import { SkinTimer } from './SkinTimer';
 import styles from './TimerPanel.module.css';
 
 const DISPLAY_OPTIONS: { value: TimerDisplay; label: string }[] = [
@@ -64,18 +63,15 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
   const targetMinutes = progress ? progress.targetMinutes : (entry?.targetMinutes ?? 0);
   const today = status?.today ?? clock?.today;
 
-  const controller = useDialController(
-    {
-      planId: selected,
-      targetSeconds: targetMinutes * 60,
-      display: effectiveDisplay,
-      running: runningSelected,
-      studiedSeconds: progress ? progress.studiedSeconds : (entry?.studiedSeconds ?? 0),
-      studiedAt: progress && status ? status.nowMs : 0,
-      dayStartMs: today ? zonedTimeToMs(today, '00:00', clock?.timezone ?? 'UTC') : 0,
-    },
-    effectiveStyle === 'analog',
-  );
+  const controller = useDialController({
+    planId: selected,
+    targetSeconds: targetMinutes * 60,
+    display: effectiveDisplay,
+    running: runningSelected,
+    studiedSeconds: progress ? progress.studiedSeconds : (entry?.studiedSeconds ?? 0),
+    studiedAt: progress && status ? status.nowMs : 0,
+    dayStartMs: today ? zonedTimeToMs(today, '00:00', clock?.timezone ?? 'UTC') : 0,
+  });
 
   // 「今天目标…，已学…」和顶部计时胶囊按本地时钟模型显示（含拖动中的调整），以及按住时的握拳光标
   useEffect(() => {
@@ -128,17 +124,12 @@ export function TimerPanel({ entries }: { entries: DayPlanEntry[] }) {
 
   const otherRunning = running !== null && !runningSelected;
   const runningName = choices.find((plan) => plan.id === running?.planId)?.name;
-  const owner = effectiveStyle === 'analog' ? 'analog' : 'digital';
 
   return (
     <section className={styles.panel} aria-label="计时器">
       <div className={styles.dial}>
-        {effectiveStyle === 'analog' ? (
-          <AnalogStopwatch controller={controller} />
-        ) : (
-          <DigitalDisplay controller={controller} />
-        )}
-        <AdjustBadge controller={controller} owner={owner} />
+        <SkinTimer key={effectiveStyle} name={effectiveStyle} controller={controller} />
+        <AdjustBadge controller={controller} owner={effectiveStyle} />
         <p className={styles.summary} ref={summaryRef} />
       </div>
 

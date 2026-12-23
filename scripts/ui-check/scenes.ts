@@ -17,6 +17,8 @@ export interface Scene {
   click?: string;
   /** 鼠标停在这个元素上（选择器） */
   hover?: string;
+  /** 第 1000 毫秒从 from 按下，400 毫秒里匀速拖过 by 这么远；drop 是拖完松手 */
+  drag?: { from: [x: number, y: number]; by: [x: number, y: number]; drop?: boolean };
   /** 悬浮窗：第几毫秒时暂停 */
   pause?: number;
   /** 停在第几毫秒；不写是 1900，走过了一秒、动画都播完 */
@@ -28,6 +30,7 @@ export interface Scene {
 type Row = Omit<Scene, 'theme'>;
 
 const ANALOG: Partial<Settings> = { timerStyle: 'analog' };
+const MATERIAL: Partial<Settings> = { windowMaterial: 'mica', windowOpacity: 30 };
 const COUNT_UP: Partial<Settings> = { timerDisplay: 'countUp' };
 
 const MAIN: Row[] = [
@@ -50,6 +53,24 @@ const MAIN: Row[] = [
   { name: '设置-计划', url: '/#/settings/plans' },
   { name: '设置-关于', url: '/#/settings/about' },
 ];
+
+/** 拖着调时间、切换正 / 倒计时的途中。电子表拖的是分钟，物理秒表拖的是分针 */
+const MINUTE = { from: [391, 431], by: [0, -150] } satisfies Scene['drag'];
+const MINUTE_HAND = { from: [347, 485], by: [-25, -60] } satisfies Scene['drag'];
+const MAIN_MOVING = [
+  { name: '今天-电子表-拖动途中', drag: MINUTE, at: 1400 },
+  { name: '今天-电子表-刚松手', drag: { ...MINUTE, drop: true }, at: 1500 },
+  { name: '今天-电子表-调完以后', drag: { ...MINUTE, drop: true }, at: 3300 },
+  { name: '今天-电子表-切换途中', click: '正计时', at: 250 },
+  { name: '今天-物理秒表-拖动途中', settings: ANALOG, drag: MINUTE_HAND, at: 1400 },
+  {
+    name: '今天-物理秒表-刚松手',
+    settings: ANALOG,
+    drag: { ...MINUTE_HAND, drop: true },
+    at: 1500,
+  },
+  { name: '今天-物理秒表-切换途中', settings: ANALOG, click: '正计时', at: 250 },
+].map((row): Scene => ({ ...row, url: '/#/today', theme: 'dark' }));
 
 const FLOAT_FORMS = { 极简: 'minimal', 翻页: 'flip', 小圆表: 'dial' } as const;
 const FLOAT: Omit<Row, 'url'>[] = [
@@ -89,14 +110,14 @@ const floats = Object.entries(FLOAT_FORMS).flatMap(([label, floatForm]) => {
 
 export const scenes: Scene[] = [
   ...inThemes(MAIN),
+  ...MAIN_MOVING,
   { name: '最小窗口-今天', url: '/#/today', theme: 'light', size: [960, 640] },
   { name: '最小窗口-计划', url: '/#/plans', theme: 'light', size: [960, 640] },
-  {
-    name: '系统材质',
-    url: '/#/today',
-    theme: 'light',
-    settings: { windowMaterial: 'mica', windowOpacity: 30 },
-    replies: { sync_window_material: true },
-  },
+  ...[
+    { name: '系统材质', settings: MATERIAL },
+    { name: '系统材质-物理秒表', settings: { ...MATERIAL, ...ANALOG } },
+  ].map((row): Scene => {
+    return { ...row, url: '/#/today', theme: 'light', replies: { sync_window_material: true } };
+  }),
   ...floats,
 ];

@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "name": "电子计时器",
+  "font": { "family": "display", "weight": 300, "spacing": -0.02 },
+  "colors": {
+    "fg": { "light": "#1d1d1f", "dark": "#f5f5f7" },
+    "link": { "light": "#0066cc", "dark": "#2997ff" }
+  },
+  "timings": {
+    "look": [0.35, "ease"],
+    "move": [0.4, [0.22, 0.8, 0.2, 1]],
+    "fade": [0.3, "ease"],
+    "quick": [0.16, "ease"]
+  },
+  "parts": {
+    "digits": {
+      "text": { "size": 84 },
+      "radius": 12,
+      "change": {
+        "each": "char",
+        "fade": 0.15,
+        "parts": [
+          { "show": "old", "time": [0, 0.5], "ease": [0.22, 0.8, 0.2, 1], "y": [0, "-100%"] },
+          { "show": "new", "time": [0, 0.5], "ease": [0.22, 0.8, 0.2, 1], "y": ["100%", 0] }
+        ]
+      }
+    },
+    "colon": { "text": { "size": 84, "words": ":" }, "pad": [1.68, 1.68], "y": -4.2 }
+  },
+  "root": {
+    "gap": 0,
+    "ink": "fg",
+    "when": [{ "if": "over", "set": { "ink": "accent" } }],
+    "children": [
+      {
+        "text": { "size": 84, "words": "+" },
+        "width": 0,
+        "clip": true,
+        "opacity": 0,
+        "when": [{ "if": "sign", "set": { "width": 48.72, "opacity": 1 } }],
+        "ease": { "opacity": "fade" }
+      },
+      {
+        "use": "digits",
+        "show": "hh",
+        "grab": "hour",
+        "when": [{ "if": "grab=hour", "set": { "ink": "link" }, "with": { "ink": "quick" } }]
+      },
+      { "use": "colon" },
+      {
+        "use": "digits",
+        "show": "mm",
+        "grab": "minute",
+        "when": [{ "if": "grab=minute", "set": { "ink": "link" }, "with": { "ink": "quick" } }]
+      },
+      { "use": "colon" },
+      {
+        "use": "digits",
+        "show": "ss",
+        "grab": "second",
+        "when": [{ "if": "grab=second", "set": { "ink": "link" }, "with": { "ink": "quick" } }]
+      }
+    ]
+  }
+}

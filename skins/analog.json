@@ -1,14 +1,39 @@
 {
   "format": 1,
   "name": "物理秒表",
-  "font": { "family": "display", "weight": 600 },
+  "font": {
+    "family": "display",
+    "weight": 600
+  },
   "colors": {
-    "bg": { "light": "#f5f5f7", "dark": "#000000" },
-    "raised": { "light": "#ffffff", "dark": "#1d1d1f" },
-    "line": { "light": "#d2d2d7", "dark": "#424245" },
-    "fg": { "light": "#1d1d1f", "dark": "#f5f5f7" },
-    "fg2": { "light": "#6e6e73", "dark": "#a1a1a6" },
-    "fg3": { "light": "#86868b", "dark": "#6e6e73" }
+    "page": {
+      "light": "#f5f5f7",
+      "dark": "#000000"
+    },
+    "card": {
+      "light": "#ffffff",
+      "dark": "#1d1d1f"
+    },
+    "line": {
+      "light": "#d2d2d7",
+      "dark": "#424245"
+    },
+    "fg": {
+      "light": "#1d1d1f",
+      "dark": "#f5f5f7"
+    },
+    "fg2": {
+      "light": "#6e6e73",
+      "dark": "#a1a1a6"
+    },
+    "fg3": {
+      "light": "#86868b",
+      "dark": "#6e6e73"
+    },
+    "link": {
+      "light": "#0066cc",
+      "dark": "#2997ff"
+    }
   },
   "timings": {
     "look": [0.35, "ease"],
@@ -21,57 +46,106 @@
     "height": 260,
     "radius": "50%",
     "ink": "fg",
-    "when": [{ "if": "over", "set": { "ink": "accent" } }],
+    "when": [
+      {
+        "if": "over",
+        "set": {
+          "ink": "accent"
+        }
+      }
+    ],
     "children": [
       {
         "left": 0,
         "right": 0,
         "top": 0,
         "bottom": 0,
-        "circle": 118,
-        "fill": "bg",
-        "stroke": "line",
-        "thick": 1,
-        "when": [{ "if": "over", "set": { "stroke": "accent", "thick": 3 } }],
-        "ease": { "thick": "cut" }
-      },
-      {
-        "left": 0,
-        "right": 0,
-        "top": 0,
-        "bottom": 0,
-        "circle": 52,
-        "thick": 104,
-        "stroke": "accent",
-        "trim": [0, { "by": "hour" }],
-        "opacity": 0,
-        "when": [
-          { "if": "drain", "set": { "opacity": 0.16 } },
-          { "if": "h", "set": { "trim": [0, 1] } }
-        ],
-        "ease": { "opacity": "fade", "trim": "cut" }
-      },
-      {
-        "left": 0,
-        "right": 0,
-        "top": 0,
-        "bottom": 0,
-        "path": "M130 24L130 18",
-        "stroke": "fg3",
-        "thick": 1,
-        "cap": "round",
-        "repeat": { "rotate": 6, "count": 60 }
-      },
-      {
-        "left": 0,
-        "right": 0,
-        "top": 0,
-        "bottom": 0,
-        "path": "M130 30L130 18",
-        "stroke": "fg",
-        "thick": 2.2,
-        "cap": "round",
-        "repeat": { "rotate": 30, "count": 12 }
+        "children": [
+          {
+            "left": 0,
+            "right": 0,
+            "top": 0,
+            "bottom": 0,
+            "circle": 118,
+            "fill": "page",
+            "stroke": "line",
+            "thick": 1,
+            "when": [
+              {
+                "if": "over",
+                "set": {
+                  "stroke": "accent",
+                  "thick": 3
+                }
+              }
+            ],
+            "ease": {
+              "thick": "cut"
+            }
+          },
+          {
+            "left": 0,
+            "right": 0,
+            "top": 0,
+            "bottom": 0,
+            "circle": 52,
+            "thick": 104,
+            "stroke": "accent",
+            "trim": [
+              0,
+              {
+                "by": "hour"
+              }
+            ],
+            "opacity": 0,
+            "when": [
+              {
+                "if": "drain",
+                "set": {
+                  "opacity": 0.16
+                }
+              },
+              {
+                "if": "drain&h",
+                "set": {
+                  "trim": [0, 1]
+                }
+              }
+            ],
+            "ease": {
+              "opacity": "fade",
+              "trim": "cut"
+            }
+          },
+          {
+            "left": 0,
+            "right": 0,
+            "top": 0,
+            "bottom": 0,
+            "path": "M130 24L130 18",
+            "stroke": "fg3",
+            "thick": 1,
+            "cap": "round",
+            "repeat": {
+              "rotate": 6,
+              "count": 60
+            }
+          },
+          {
+            "left": 0,
+            "right": 0,
+            "top": 0,
+            "bottom": 0,
+            "path": "M130 30L130 18",
+            "stroke": "fg",
+            "thick": 2.2,
+            "cap": "round",
+            "repeat": {
+              "rotate": 30,
+              "count": 12
+            }
+          }
+        ]
       },
       {
         "left": 0,
@@ -85,84 +159,168 @@
             "top": 36.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "60" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "60"
+                }
+              }
+            ]
           },
           {
             "left": 157,
             "top": 47.45,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "5" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "5"
+                }
+              }
+            ]
           },
           {
             "left": 187.75,
             "top": 78.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "10" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "10"
+                }
+              }
+            ]
           },
           {
             "left": 199,
             "top": 120.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "15" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "15"
+                }
+              }
+            ]
           },
           {
             "left": 187.75,
             "top": 162.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "20" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "20"
+                }
+              }
+            ]
           },
           {
             "left": 157,
             "top": 192.95,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "25" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "25"
+                }
+              }
+            ]
           },
           {
             "left": 115,
             "top": 204.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "30" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "30"
+                }
+              }
+            ]
           },
           {
             "left": 73,
             "top": 192.95,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "35" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "35"
+                }
+              }
+            ]
           },
           {
             "left": 42.25,
             "top": 162.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "40" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "40"
+                }
+              }
+            ]
           },
           {
             "left": 31,
             "top": 120.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "45" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "45"
+                }
+              }
+            ]
           },
           {
             "left": 42.25,
             "top": 78.2,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "50" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "50"
+                }
+              }
+            ]
           },
           {
             "left": 73,
             "top": 47.45,
             "width": 30,
             "height": 20,
-            "children": [{ "text": { "size": 13, "words": "55" } }]
+            "children": [
+              {
+                "text": {
+                  "size": 13,
+                  "words": "55"
+                }
+              }
+            ]
           }
         ]
       },
@@ -178,45 +336,62 @@
             "right": 0,
             "top": 0,
             "bottom": 0,
-            "circle": 24,
-            "fill": "raised",
-            "stroke": "line",
-            "thick": 1
-          },
-          {
-            "left": 0,
-            "right": 0,
-            "top": 0,
-            "bottom": 0,
-            "path": "M130 113L130 108",
-            "stroke": "fg3",
-            "thick": 1,
-            "cap": "round",
-            "repeat": { "rotate": 90, "count": 4 }
-          },
-          {
-            "left": 0,
-            "right": 0,
-            "top": 0,
-            "bottom": 0,
-            "path": "M130 111L130 108",
-            "stroke": "fg3",
-            "thick": 1,
-            "cap": "round",
-            "rotate": 30,
-            "repeat": { "rotate": 90, "count": 4 }
-          },
-          {
-            "left": 0,
-            "right": 0,
-            "top": 0,
-            "bottom": 0,
-            "path": "M130 111L130 108",
-            "stroke": "fg3",
-            "thick": 1,
-            "cap": "round",
-            "rotate": 60,
-            "repeat": { "rotate": 90, "count": 4 }
+            "children": [
+              {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0,
+                "circle": 24,
+                "fill": "card",
+                "stroke": "line",
+                "thick": 1
+              },
+              {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0,
+                "path": "M130 113L130 108",
+                "stroke": "fg3",
+                "thick": 1,
+                "cap": "round",
+                "repeat": {
+                  "rotate": 90,
+                  "count": 4
+                }
+              },
+              {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0,
+                "path": "M130 111L130 108",
+                "stroke": "fg3",
+                "thick": 1,
+                "cap": "round",
+                "rotate": 30,
+                "repeat": {
+                  "rotate": 90,
+                  "count": 4
+                }
+              },
+              {
+                "left": 0,
+                "right": 0,
+                "top": 0,
+                "bottom": 0,
+                "path": "M130 111L130 108",
+                "stroke": "fg3",
+                "thick": 1,
+                "cap": "round",
+                "rotate": 60,
+                "repeat": {
+                  "rotate": 90,
+                  "count": 4
+                }
+              }
+            ]
           },
           {
             "left": 0,
@@ -227,7 +402,22 @@
             "stroke": "ink",
             "cap": "round",
             "thick": 2.5,
-            "rotate": { "by": "halfday", "keys": [0, 360] }
+            "rotate": {
+              "by": "halfday",
+              "keys": [0, 360]
+            },
+            "grab": {
+              "unit": "hour",
+              "within": 36
+            },
+            "when": [
+              {
+                "if": "grab=hour",
+                "set": {
+                  "ink": "link"
+                }
+              }
+            ]
           }
         ]
       },
@@ -236,7 +426,16 @@
         "top": 173.9,
         "width": 30,
         "height": 20,
-        "children": [{ "text": { "size": 8, "weight": 400, "family": "body", "words": "小时" } }],
+        "children": [
+          {
+            "text": {
+              "size": 8,
+              "weight": 400,
+              "family": "body",
+              "words": "小时"
+            }
+          }
+        ],
         "ink": "fg3"
       },
       {
@@ -248,7 +447,19 @@
         "stroke": "ink",
         "cap": "round",
         "thick": 5,
-        "rotate": { "by": "hour", "keys": [0, 360] }
+        "rotate": {
+          "by": "hour",
+          "keys": [0, 360]
+        },
+        "grab": "minute",
+        "when": [
+          {
+            "if": "grab=minute",
+            "set": {
+              "ink": "link"
+            }
+          }
+        ]
       },
       {
         "left": 0,
@@ -259,10 +470,47 @@
         "stroke": "accent",
         "cap": "round",
         "thick": 1.6,
-        "rotate": { "by": "minute", "keys": [0, 360] }
+        "rotate": {
+          "by": "minute",
+          "keys": [0, 360]
+        },
+        "grab": "second",
+        "when": [
+          {
+            "if": "grab=second",
+            "set": {
+              "thick": 2.6
+            },
+            "with": {
+              "thick": "cut"
+            }
+          }
+        ]
       },
-      { "left": 0, "right": 0, "top": 0, "bottom": 0, "circle": 5, "fill": "accent" },
-      { "left": 0, "right": 0, "top": 0, "bottom": 0, "circle": 2, "fill": "bg" }
+      {
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0,
+        "children": [
+          {
+            "left": 0,
+            "right": 0,
+            "top": 0,
+            "bottom": 0,
+            "circle": 5,
+            "fill": "accent"
+          },
+          {
+            "left": 0,
+            "right": 0,
+            "top": 0,
+            "bottom": 0,
+            "circle": 2,
+            "fill": "page"
+          }
+        ]
+      }
     ]
   }
 }

@@ -37,6 +37,7 @@ pub struct Reading {
 pub struct Texts {
     pub clock: String,
     pub hm: String,
+    pub hh: String,
     pub h: String,
     pub mm: String,
     pub ss: String,
@@ -64,6 +65,7 @@ impl Texts {
         match show {
             Show::Clock => &self.clock,
             Show::Hm => &self.hm,
+            Show::Hh => &self.hh,
             Show::H => &self.h,
             Show::Mm => &self.mm,
             Show::Ss => &self.ss,
@@ -189,6 +191,8 @@ impl Player {
             .map(|(name, o)| (name.clone(), text(&o.default)))
             .collect();
         state.extend(["open", "pressed"].map(|name| (name.to_owned(), "false".to_owned())));
+        // 只有主窗口里能拖着调时间
+        state.insert("grab".to_owned(), String::new());
         let root = Node::new(skin.expand(&skin.root), None, 0.0, false);
         Self {
             skin,
@@ -233,6 +237,7 @@ impl Player {
         for (name, text) in [
             ("clock", &texts.clock),
             ("hm", &texts.hm),
+            ("hh", &texts.hh),
             ("h", &texts.h),
             ("mm", &texts.mm),
             ("ss", &texts.ss),
@@ -387,6 +392,7 @@ mod tests {
             texts: Texts {
                 clock: format!("1:36:{ss}"),
                 hm: text("1:36"),
+                hh: text("01"),
                 h: text("1"),
                 mm: text("36"),
                 ss: text(ss),

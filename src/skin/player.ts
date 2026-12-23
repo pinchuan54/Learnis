@@ -1,5 +1,5 @@
 /** 网页播放器：一个图层一个元素，状态变化用 CSS 过渡，跟着时间走的用 WAAPI。不依赖别的框架 */
-import { Chars, curve, play } from './change';
+import { Chars, curve, play, type Rolling } from './change';
 import { css } from './color';
 import { Flow } from './flow';
 import type {
@@ -22,8 +22,21 @@ export interface Setup {
   theme: Theme;
   /** 减弱动画：样子直接换，不播过渡，也不一直转 */
   calm?: boolean;
-  /** 建好能点的图层时告诉软件，由软件接鼠标和键盘 */
+  /** 建好能点、能拖的图层时告诉软件，由软件接鼠标和键盘 */
   onTap?: (action: NonNullable<Layer['tap']>, el: HTMLElement) => void;
+  onGrab?: (layer: Layer, el: HTMLElement) => void;
+  /** 界面自己的颜色，盖掉皮肤里同名的 */
+  colors?: Record<string, string>;
+  /** 和读数分秒不差，开始、暂停马上见效；不写就像唱片机，慢慢动起来、慢慢停住 */
+  exact?: boolean;
+}
+
+/** 拖动、切换正 / 倒计时的途中，由软件逐帧说走到哪。没给的照常自己走 */
+export interface Held {
+  /** 各走到一圈的几成 */
+  turns?: Record<model.Period, number>;
+  /** 时、分、秒一共六位，从高到低 */
+  digits?: Rolling[];
 }
 
 /** 逻辑像素；radius 是圆角的半径 */
@@ -45,68 +58,83 @@ interface Stage {
   skin: Skin;
   setup: Setup;
   reading: Reading;
+  held: Held;
   flow: Flow;
   /** null 就不开循环动画，摆到该在的位置 */
   loops: Set<Loop> | null;
+  /** 跟着读数一格一格走的，状态没变时只重写这几处 */
+  steps: (() => void)[];
+  /** 皮肤用到了哪些读数 */
+  shown: Set<Show>;
 }
 
 const clock = () => performance.now() / 1000;
 
-/** 用法：建好 → update 喂读数、set 改状态 → destroy。换了 theme 要 update 一次。元素是 el，整体缩放、摆在哪由软件加在它外面 */
+/** 用法：建好 → update 喂读数、set 改状态 → destroy。换了 setup 要 update 一次。元素是 el，整体缩放、摆在哪由软件加在它外面 */
 export class Player {
+  readonly setup: Setup;
   private readonly mount: HTMLElement;
   private readonly stage: Stage;
   private readonly state: State;
   private readonly tree: Layer;
   private root?: Item;
+  private drawn = '';
   private frame = 0;
   private touched = 0;
 
   constructor(mount: HTMLElement, skin: Skin, setup: Setup) {
-    this.mount = mount;
+    [this.mount, this.setup] = [mount, setup];
     this.tree = model.expand(skin, skin.root);
     // 读数在第一次 update 时给，那之前什么都不画
     this.stage = {
       skin,
       setup,
+      held: {},
       flow: new Flow(),
       loops: setup.calm ? null : new Set(),
+      steps: [],
+      shown: new Set(),
     } as unknown as Stage;
     const defaults = Object.entries(skin.options ?? {}).map(([key, o]) => [key, o.default]);
-    this.state = { open: false, pressed: false, ...Object.fromEntries(defaults) };
+    this.state = { open: false, pressed: false, grab: '', ...Object.fromEntries(defaults) };
   }
 
   get el() {
     return this.root!.el;
   }
 
-  set theme(theme: Theme) {
-    this.stage.setup.theme = theme;
-  }
-
-  /** 新的读数：每走一秒、开始、暂停、改了已学时给一次。more 是顺便要改的状态，见 set */
-  update(reading: Reading, more: State = {}) {
-    const { stage, state, tree } = this;
-    const { flow } = stage;
+  /** 新的读数：每走一秒、开始、暂停、改了已学时给一次，拖动时每帧一次。more 是顺便要改的状态，见 set */
+  update(reading: Reading, more: State = {}, held: Held = {}) {
+    const { stage, state, tree, setup } = this;
+    const { flow, shown } = stage;
     const { running } = reading.state;
     const [now, first, toggled] = [clock(), !this.root, running !== state.running];
+    const released = Boolean(stage.held.turns) && !held.turns;
     // 改了已学、跨天才重新对表；正常走秒、开始、暂停都不打断
-    const jumped = Math.abs(reading.studied - flow.seconds(now)) > 2;
+    const off = Math.abs(reading.studied - flow.seconds(now));
+    const jumped = released || (setup.exact ? toggled || off > 0.05 : off > 2);
     if (first || jumped) flow.jump(reading.studied, running, now);
     else if (toggled) flow.run(running, now);
-    stage.reading = reading;
+    Object.assign(stage, { reading, held });
     Object.assign(state, model.facts(reading), more);
     if (first) {
       this.root = new Item(stage, tree, { root: true });
       this.mount.append(this.root.el);
     }
-    this.apply(first);
+    const { texts, colors } = reading;
+    const drawn = JSON.stringify([
+      [...shown].map((show) => texts[show]),
+      [state, colors, setup, Object.keys(held)],
+    ]);
+    if (drawn === this.drawn) for (const step of stage.steps) step();
+    else this.apply(first);
+    this.drawn = drawn;
     if (first) return;
     if (jumped) for (const loop of stage.loops ?? []) rewind(loop);
-    if (jumped || toggled) this.drive(true);
+    if (jumped || toggled) this.drive();
   }
 
-  /** 鼠标停上来（open）、按住（pressed）、皮肤的选项 */
+  /** 鼠标停上来（open）、按住（pressed）、正在拖哪个（grab）、皮肤的选项 */
   set(state: State) {
     Object.assign(this.state, state);
     if (this.root) this.apply(false);
@@ -114,30 +142,28 @@ export class Player {
 
   private apply(first: boolean) {
     this.touched = clock();
-    this.root!.apply(this.state, 'currentColor', first || Boolean(this.stage.setup.calm));
+    this.stage.steps = [];
+    this.root!.apply(this.state, 'currentColor', first || Boolean(this.setup.calm));
   }
 
   /** 循环动画的快慢跟着钟走：慢慢停下、慢慢动起来的途中每一帧调一次 */
-  private drive = (start: boolean | number) => {
+  private drive = () => {
     const { flow, loops } = this.stage;
     if (!loops) return;
     cancelAnimationFrame(this.frame);
-    if (start === true) for (const { run } of loops) run.play();
-    else {
-      const rate = flow.rate(clock());
-      for (const { run } of loops) run.playbackRate = rate;
-      if (rate === Number(this.state.running)) {
-        if (!rate) for (const { run } of loops) run.pause();
-        return;
-      }
+    const rate = flow.rate(clock());
+    for (const { run } of loops) {
+      run.playbackRate = rate;
+      if (rate) run.play();
+      else run.pause();
     }
-    this.frame = requestAnimationFrame(this.drive);
+    if (rate !== Number(this.state.running)) this.frame = requestAnimationFrame(this.drive);
   };
 
   /** 排好以后多大。给了 state 就是「要是这样」会多大，展开时变宽多少就是各量一次相减 */
   size(state: State = {}): Size {
     const root = new Item(
-      { ...this.stage, setup: { theme: this.stage.setup.theme }, loops: null },
+      { ...this.stage, setup: { theme: this.setup.theme }, held: {}, loops: null, steps: [] },
       this.tree,
       { root: true },
     );
@@ -184,6 +210,8 @@ const FAMILY: Record<Font['family'], string> = {
   display: 'var(--font-display)',
   body: 'var(--font-sans)',
 };
+/** 每个读数写到第几位：时两位、分两位、秒两位 */
+const PLACES: Record<Show, number> = { clock: 6, ss: 6, hm: 4, mm: 4, hh: 2, h: 2, sign: 0 };
 const SIDES = ['left', 'right', 'top', 'bottom', 'width', 'height'] as const;
 const OPPOSITE = { left: 'right', right: 'left' };
 const COVER = 'position:absolute;inset:0;width:100%;height:100%;overflow:visible';
@@ -200,7 +228,7 @@ function isArt(layer: Layer): boolean {
   );
   const full = SIDES.slice(0, 4).every((side) => layer[side] === 0);
   const drawn = layer.path || layer.circle || (!layer.fill && layer.children?.length);
-  const other = layer.text || layer.change || layer.tap;
+  const other = layer.text || layer.change || layer.tap || layer.grab;
   return Boolean(plain && full && drawn && !other && layer.children?.every(isArt));
 }
 
@@ -271,13 +299,15 @@ class Item {
       );
     });
     this.body.append(...this.kids.map((kid) => kid.el));
+    if (this.show && (text || layer.show)) stage.shown.add(this.show);
     if (tap) stage.setup.onTap?.(tap, this.el);
+    if (layer.grab) stage.setup.onGrab?.(layer, this.el);
   }
 
   apply(state: State, ink: string, first: boolean, gap = 0) {
     const { stage, layer, el, body, art } = this;
     const { reading, skin } = stage;
-    const { theme } = stage.setup;
+    const { theme, colors } = stage.setup;
     const { change } = layer;
     const text = layer.text?.words ?? (this.show ? reading.texts[this.show] : '');
     const hidden =
@@ -308,6 +338,7 @@ class Item {
       css(expr.replace(/\bink\b/, this.ink), (name) => {
         if (name in reading.colors) return reading.colors[name as keyof typeof reading.colors];
         if (!(name in skin.colors)) throw new Error(`没有这个颜色：${name}`);
+        if (colors && name in colors) return colors[name];
         return model.themed(skin.colors[name], theme);
       });
 
@@ -425,7 +456,9 @@ class Item {
       });
       if (this.chars) {
         body.style.display = 'inline-flex';
-        this.chars.set(text, reading.dir, !first);
+        const hold = () => this.chars!.hold(text, stage.held.digits!.slice(0, PLACES[this.show!]));
+        if (stage.held.digits) this.follow(hold, true);
+        else this.chars.set(text, reading.dir, !first);
       } else body.textContent = text;
     }
     for (const kid of this.kids) kid.apply(state, this.ink, first, look.gap);
@@ -436,6 +469,12 @@ class Item {
     }
     if (change?.rest === false) body.style.visibility = 'hidden';
     this.text = text;
+  }
+
+  /** 状态没变时，每来一份读数只做这些；now 是现在也做一次 */
+  private follow(write: () => void, now: boolean) {
+    this.stage.steps.push(write);
+    if (now) write();
   }
 
   /** 图形：路径或圆，填色、描边、只画一段 */
@@ -477,10 +516,14 @@ class Item {
           strokeDashoffset: `${from === 0 ? 100 - to : -from}`,
         };
       });
-      const [a, b] = look.trim.map((v) => this.still(v));
       // 长度是 0 的一段，圆头还会剩一个点，所以淡掉
       const minute = look.trim.some((v) => typeof v === 'object' && 'by' in v && v.by === 'minute');
-      later(shape, 'opacity', { strokeOpacity: a === b && !minute ? '0' : '1' });
+      const seen = () => {
+        const [a, b] = look.trim!.map((v) => this.still(v));
+        return { strokeOpacity: a === b && !minute ? '0' : '1' };
+      };
+      later(shape, 'opacity', seen());
+      this.follow(() => Object.assign(shape.style, seen()), false);
     }
     const drops = shadow.map(
       ([x, y, blur, , c]) => `drop-shadow(${px(x)} ${px(y)} ${px(blur / 2)} ${color(c)})`,
@@ -534,7 +577,10 @@ class Item {
   private still(value: Value): Num {
     if (typeof value !== 'object') return value;
     if ('every' in value) return model.keyframes(value)[0][1];
-    return model.sample(value, model.turn(value.by, this.stage.reading));
+    const { held, reading } = this.stage;
+    const { by } = value;
+    const turn = by === 'progress' ? reading.progress : held.turns?.[by];
+    return model.sample(value, turn ?? model.turn(by, reading));
   }
 
   /** 一组会动的值放到一个 CSS 属性上：跟着时间走的开循环动画，别的直接写上去 */
@@ -547,7 +593,8 @@ class Item {
     render: (values: Num[]) => Styles,
   ) {
     const { stage } = this;
-    const { reading, flow, loops } = stage;
+    const { reading, flow, loops, held } = stage;
+    const here = () => render(values.map((value) => this.still(value)));
     const running = this.loops.get(key);
     const stop = () => {
       if (!running) return;
@@ -556,15 +603,15 @@ class Item {
       this.loops.delete(key);
     };
     const looping = values.find(
-      (v) => typeof v === 'object' && ('every' in v || v.by === 'minute'),
+      (v) => typeof v === 'object' && ('every' in v || (v.by === 'minute' && !held.turns)),
     );
     if (!loops || !looping || typeof looping !== 'object') {
       stop();
-      const styles = render(values.map((value) => this.still(value)));
-      // 跟着读数一格一格走的，没写明过渡就直接到位
-      if (values.some((v) => typeof v === 'object') && !written)
-        Object.assign(target.style, styles);
-      else later(target, key, styles);
+      const moves = values.some((v) => typeof v === 'object');
+      // 跟着读数一格一格走的，没写明过渡就直接到位；拖动时要跟手，也不过渡
+      const direct = moves && (!written || Boolean(held.turns));
+      if (!direct) later(target, key, here());
+      if (moves) this.follow(() => Object.assign(target.style, here()), direct);
       return;
     }
     const every = 'every' in looping ? looping.every : 60;
@@ -578,6 +625,8 @@ class Item {
     const id = JSON.stringify([frames, every, back]);
     if (running?.key === id) return;
     stop();
+    // 停着时写在别的属性上的要清掉，不然和动画叠在一起
+    for (const name of Object.keys(here())) target.style[name as 'rotate'] = '';
     const phase = () => {
       const { reading } = stage;
       const ahead = flow.seconds(clock());

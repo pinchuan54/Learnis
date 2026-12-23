@@ -167,7 +167,6 @@ describe('DialController 按需调度', () => {
       { running: true, studiedAt: 1000 },
       { ...DAMPED_WHEEL, tickMs: 250 },
     );
-    controller.setContinuous(false);
     controller.start();
     flushOneRaf();
     // 刚同步完整秒，弹簧已静止：不再连续预约 rAF，而是预约下一次整秒唤醒
@@ -195,7 +194,6 @@ describe('DialController 按需调度', () => {
     vi.setSystemTime(1000);
     mockRaf();
     const { controller } = setup({ running: true, studiedSeconds: 100, studiedAt: 1000 });
-    controller.setContinuous(false);
     controller.start();
     flushOneRaf();
     // 跨过 1 秒启动走秒弹簧，随即暂停计时
@@ -223,15 +221,24 @@ describe('DialController 按需调度', () => {
     controller.stop();
   });
 
-  it('物理秒表计时中持续预约 rAF 保持连续扫秒', () => {
+  it('皮肤里没有滚动的数字时，每一秒只醒一次', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
     mockRaf();
     const { controller } = setup({ running: true, studiedAt: 1000 });
-    controller.setContinuous(true);
+    const seen: number[] = [];
+    controller.subscribe((frame) => {
+      seen.push(frame.learnedShown);
+    });
+    controller.setRolling(false);
     controller.start();
     flushOneRaf();
-    expect(rafQueue.size).toBe(1);
+    for (let second = 0; second < 3; second++) {
+      expect(rafQueue.size).toBe(0);
+      vi.advanceTimersByTime(1000);
+      flushOneRaf();
+    }
+    expect(seen).toEqual([3180, 3181, 3182, 3183]);
     controller.stop();
   });
 
@@ -240,22 +247,22 @@ describe('DialController 按需调度', () => {
     vi.setSystemTime(1000);
     mockRaf();
     const { controller } = setup({ running: true, studiedSeconds: 100, studiedAt: 1000 });
-    controller.setContinuous(true);
     const seen: number[] = [];
     controller.subscribe((frame) => {
       seen.push(frame.learnedShown);
     });
     controller.start();
     flushOneRaf();
+    vi.advanceTimersByTime(1000);
     expect(rafQueue.size).toBe(1);
 
-    // 隐藏到托盘：彻底停止调度
+    // 走秒途中隐藏到托盘：彻底停止调度
     controller.setVisible(false);
     expect(rafQueue.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
 
     // 后台过了 1 小时后恢复显示：首帧直接到 3700，不从 100 慢慢滚
-    vi.advanceTimersByTime(3600 * 1000);
+    vi.advanceTimersByTime(3599 * 1000);
     controller.setVisible(true);
     expect(rafQueue.size).toBe(1);
     flushOneRaf();

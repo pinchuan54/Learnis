@@ -4,9 +4,6 @@ import { type Bounds, type EngineMode, FeelEngine } from '../feel/engine';
 import { DAMPED_WHEEL, type DialUnit, type FeelPreset, tickOmega } from '../feel/preset';
 import { roundToward, springStep } from '../feel/spring';
 
-/** 正在操作的是哪个表、哪个部件（用来高亮、决定徽标出现在哪） */
-export type DialOwner = 'digital' | 'analog';
-
 /** 服务端给的计时器数据（来自计时状态和当天详情） */
 export interface DialServerState {
   planId: number | null;
@@ -25,7 +22,8 @@ export interface DialServerState {
 /** 徽标：这一轮调整的合计 */
 export interface BadgeState {
   visible: boolean;
-  owner: DialOwner;
+  /** 在哪个皮肤上调的 */
+  owner: string;
   /** 这一轮的合计（秒，已学方向），撤销后为 0 */
   sum: number;
   canUndo: boolean;
@@ -38,7 +36,9 @@ export interface DialFrame {
   /** 实际采用的显示方式：没有目标时倒计时退回正计时 */
   display: TimerDisplay;
   targetSeconds: number;
-  /** 带走秒动画的已保存已学（电子计时器的数字带用） */
+  /** 在计时。按住时后端虽然停了表，仍算在计时 */
+  running: boolean;
+  /** 带走秒动画的已保存已学（滚动的数字用） */
   learnedShown: number;
   /** 连续的已保存已学（指针用） */
   learnedLive: number;
@@ -46,7 +46,8 @@ export interface DialFrame {
   offset: number;
   mode: EngineMode;
   unit: DialUnit;
-  owner: DialOwner | null;
+  /** 正在操作哪个皮肤、哪个部件（用来高亮、决定徽标出现在哪） */
+  owner: string | null;
   part: string | null;
   /** 刚撞到的边界：-1 下限 / 1 上限 / 0 没有 */
   limit: number;
@@ -94,16 +95,16 @@ export class DialController {
     touched: false,
     undone: false,
     lastAt: -Infinity,
-    owner: 'digital' as DialOwner,
+    owner: '',
   };
-  private owner: DialOwner | null = null;
+  private owner: string | null = null;
   private part: string | null = null;
   private listeners = new Set<Listener>();
   private raf = 0;
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private started = false;
   private visible = true;
-  private continuous = false;
+  private rolling = true;
   private subscriberAnimating = false;
 
   private readonly api: DialApi;
@@ -201,7 +202,7 @@ export class DialController {
    * 后端虽然停了表，界面上仍当作在计时：松手接着计时之前不刷新数据，
    * 「暂停」按钮和顶部计时胶囊都保持原样。
    */
-  grab(owner: DialOwner, part: string, unit: DialUnit, t: number): void {
+  grab(owner: string, part: string, unit: DialUnit, t: number): void {
     const planId = this.server?.planId;
     if (planId == null) return;
     if (this.engine.mode !== 'drag') {
@@ -249,7 +250,7 @@ export class DialController {
   }
 
   /** 滚轮、方向键：表上的数加减 steps 格（计时不停） */
-  nudge(owner: DialOwner, part: string, unit: DialUnit, steps: number, t: number): void {
+  nudge(owner: string, part: string, unit: DialUnit, steps: number, t: number): void {
     const s = this.server;
     if (!s || s.planId == null || this.engine.mode === 'drag') return;
     const landing = this.engine.nudge(unit, steps * this.readout(t).dir, t, this.bounds(t));
@@ -319,10 +320,9 @@ export class DialController {
     this.wake();
   }
 
-  /** 物理秒表计时中需要连续扫秒；电子计时器只需在跨整秒和交互动画期间运行 */
-  setContinuous(continuous: boolean): void {
-    if (this.continuous === continuous) return;
-    this.continuous = continuous;
+  /** 皮肤里有没有一位一位滚动的数字。没有的话走秒直接跳到整秒，不用为滚动逐帧推进 */
+  setRolling(rolling: boolean): void {
+    this.rolling = rolling;
     this.wake();
   }
 
@@ -373,11 +373,7 @@ export class DialController {
     const springMoving =
       this.shown.ready &&
       (Math.abs(this.shown.value - target) >= 1e-4 || Math.abs(this.shown.vel) >= 1e-3);
-    const needsRaf =
-      this.engine.mode !== 'idle' ||
-      springMoving ||
-      this.subscriberAnimating ||
-      (this.running && this.continuous);
+    const needsRaf = this.engine.mode !== 'idle' || springMoving || this.subscriberAnimating;
     if (needsRaf) {
       this.raf = requestAnimationFrame(() => this.runFrame());
       return;
@@ -424,7 +420,7 @@ export class DialController {
     // 走秒：显示值用弹簧追着已保存的整秒，起步和停下都是柔和的
     const target = Math.floor(this.learnedAt(t) + 1e-6);
     const omega = tickOmega(this.engine.preset);
-    if (!Number.isFinite(omega)) {
+    if (!this.rolling || !Number.isFinite(omega)) {
       this.shown.value = target;
       this.shown.vel = 0;
     } else {
@@ -443,6 +439,7 @@ export class DialController {
       planId: this.server.planId,
       display: this.readout(t).display,
       targetSeconds: this.server.targetSeconds,
+      running: this.running || this.wasRunning,
       learnedShown: this.shown.value,
       learnedLive: this.learnedAt(t),
       offset: this.engine.offset,

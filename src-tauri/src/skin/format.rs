@@ -303,6 +303,8 @@ pub struct Own {
     pub ease: HashMap<Prop, String>,
     pub change: Option<Change>,
     pub tap: Option<Tap>,
+    #[allow(dead_code)]
+    pub grab: Option<Grab>,
     pub children: Vec<Layer>,
 }
 
@@ -311,6 +313,7 @@ pub struct Own {
 pub enum Show {
     Clock,
     Hm,
+    Hh,
     H,
     Mm,
     Ss,
@@ -354,6 +357,23 @@ pub struct When {
 #[serde(rename_all = "camelCase")]
 pub enum Tap {
     Toggle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unit {
+    Hour,
+    Minute,
+    Second,
+}
+
+/// 主窗口里能拖着调哪个数；悬浮窗用不上，只认得就行
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+#[allow(dead_code)]
+pub enum Grab {
+    Any(Unit),
+    Near { unit: Unit, within: f32 },
 }
 
 #[derive(Debug, Clone, Deserialize)]
