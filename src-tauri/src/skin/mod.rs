@@ -659,6 +659,32 @@ mod tests {
         assert!(beat(&player, 9.35) < 1e-4);
     }
 
+    /// 倒计时减到 0 的那一刻，刻度带从停的地方掉头往前走
+    #[test]
+    fn ruler_turns_around_at_the_target() {
+        let mut player = player(named("minimal").unwrap());
+        player.set("flow", "ruler", 0.0);
+        let mut place = |seconds, heading, now| {
+            let reading = Reading {
+                seconds,
+                heading,
+                ..studied(100.0 + now, true)
+            };
+            player.update(reading, now);
+            let found = motions(&player.frame(now).pieces);
+            let ruler = found.iter().find(|motion| motion.what == What::X);
+            let ruler = ruler.expect("刻度带在走");
+            let lap = (ruler.keys[0].1 - ruler.keys[1].1).abs();
+            [0.0, 0.25].map(|later| (ruler.at(now + later) / lap).rem_euclid(1.0))
+        };
+        let [before, turn] = place(0.25, -1, 0.75);
+        let [same, after] = place(0.0, 1, 1.0);
+        let apart = |a: f32, b: f32| ((a - b) - (a - b).round()).abs();
+        assert!(apart(turn, same) < 1e-4, "{turn} {same}");
+        assert!(apart(after, before) < 1e-4, "{after} {before}");
+        assert!(apart(after, same) > 1e-3);
+    }
+
     /// 呼吸对不上整秒，每次都从最亮开始，不会忽然暗一下
     #[test]
     fn breathing_starts_from_the_top() {
