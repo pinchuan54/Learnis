@@ -1,6 +1,6 @@
 # 参与开发
 
-感谢关注 Learnis！发现问题或有想法，欢迎在 [Issues](https://github.com/pinchuan54/Learnis/issues) 里提出。想直接改代码的话，建议先开一个 issue 说明要做什么，再提交 Pull Request。
+感谢关注 Learnis！发现问题或有想法，欢迎在 [Issues](https://github.com/pinchuan54/Learnis/issues) 里提出。想直接改代码的话，建议先开一个 issue 说明要做什么，再提交 Pull Request。动代码之前请先读[代码规范](docs/code-rules.md)：改动的边界、代码放在哪、有哪些现成的接口、皮肤和优化怎么做，都写在那里。
 
 ## 环境要求
 
@@ -87,6 +87,7 @@ src/                 前端（React + TypeScript）
 skins/               计时器的皮肤（数据），每个皮肤一个 JSON
 float.html           悬浮窗页面，脚本是 src/float.ts：接鼠标，画面由皮肤播放器画，不用 React
 public/              静态文件（渲染前应用外观的脚本）
+docs/                代码规范
 prototypes/          交互原型（独立网页，不参与构建）：timer-drag 是计时器拖动调时间的手感原型
 scripts/             发版脚本（生成自动更新用的 latest.json、打本地测试包）、样式检查
   ui-check/          界面截图对比（npm run check:ui）
@@ -107,13 +108,7 @@ src-tauri/src/       桌面端（Rust）
 - **分支**：从最新的 `main` 拉出，命名为 `feat/<issue号>-简述`、`fix/<issue号>-简述`、`docs/…`、`chore/…`
 - **提交信息**：`类型: 中文描述 (#issue号)`，类型用 `feat` / `fix` / `docs` / `refactor` / `test` / `chore` / `style` / `perf`，例如 `fix: 拖动调整时间时，顶部计时胶囊保持计时状态 (#46)`
 - **Pull Request**：正文写关联的 issue（`Closes #n`）、改动内容和验证方式，合并时使用 squash
-- **代码约定**：
-  - 文本文件统一 LF 换行、UTF-8 无 BOM
-  - 注释用中文，标识符用英文
-  - 业务逻辑放在 `src-tauri/src/domain/` 并配单元测试，命令层只做转发
-  - 数据库迁移脚本只能追加，不能修改已有的
-  - 计划时长用分钟，学习时长用秒
-  - 界面改动要同时照顾浅色和深色外观
+- **代码约定**：见[代码规范](docs/code-rules.md)
 
 ## 版本
 
