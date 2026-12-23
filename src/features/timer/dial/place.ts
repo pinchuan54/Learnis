@@ -43,9 +43,10 @@ export function between(from: Place, to: Place, t: number): Place {
   };
 }
 
-/** 每一位正从哪个数往哪个数滚、滚了几成 */
-export const rolling = (reels: number[]): Rolling[] =>
-  reels.map((pos, i) => {
+/** 每一位正从哪个数往哪个数滚、滚了几成。track 是接下来各个时刻的 reels，途中不换字 */
+export const rolling = (track: number[][]): Rolling[] =>
+  track.at(-1)!.map((pos, i) => {
     const [whole, { base }] = [Math.floor(pos), DIGIT_REELS[i]];
-    return [String(whole % base), String((whole + 1) % base), pos - whole];
+    const at = track.map((reels) => mod(reels[i] - whole, base));
+    return [String(whole % base), String((whole + 1) % base), at];
   });

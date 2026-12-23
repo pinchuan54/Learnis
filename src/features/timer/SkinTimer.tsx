@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { readingOf } from '../../lib/reading';
 import { readout } from '../../lib/readout';
+import { SAMPLE_MS } from '../../skin/change';
 import type { OptionValue } from '../../skin/format';
 import { Player } from '../../skin/player';
 import { optionsOf, SKINS, some } from '../../skin/skins';
@@ -21,7 +22,7 @@ interface SkinTimerProps {
 
 /**
  * 今天页的计时器。样子由皮肤定；拖动的手感由 controller 算，这里每帧把算好的摆上去。
- * 平时走秒由播放器自己播，只有拖动、切换正 / 倒计时的途中、一位一位滚动的数字才逐帧画。
+ * 平时走秒由浏览器播，只有拖动、切换正 / 倒计时的途中才逐帧画。
  */
 export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -44,8 +45,14 @@ export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps
     let turning: { from: Place; at: number } | null = null;
     /** 没人掌着时画面自己在走，算出现在走到哪 */
     const here = (t: number) => {
-      const passed = last!.running ? (t - last!.t) / 1000 : 0;
-      return turning ? place : placeOf({ ...last!, learnedLive: last!.learnedLive + passed });
+      if (turning) return place;
+      const { running, learnedLive, learnedShown, ahead = [learnedShown] } = last!;
+      const passed = t - last!.t;
+      return placeOf({
+        ...last!,
+        learnedLive: learnedLive + (running ? passed / 1000 : 0),
+        learnedShown: ahead[Math.round(passed / SAMPLE_MS)] ?? ahead.at(-1),
+      });
     };
     const options = optionsOf(skin, saved);
     const colors = { accent: '', overtime: '', page: '', card: '' };
@@ -71,12 +78,16 @@ export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps
       const accent = over ? colors.overtime : colors.accent;
       const reading = readingOf(display, targetSeconds, learned, running, () => accent);
       const held = frame.mode !== 'idle' || turning !== null;
+      const { ahead = [frame.learnedShown] } = frame;
+      const track = turning
+        ? [place]
+        : ahead.map((learnedShown) => placeOf({ ...frame, learnedShown }));
       player.update(
         reading,
         { ...options, grab: owner === name ? (part ?? '') : '' },
         {
           ...(held && { turns: place.turns }),
-          ...(rolls && { digits: rolling(place.reels) }),
+          ...(rolls && { digits: rolling(track.map(({ reels }) => reels)) }),
         },
       );
 
@@ -107,7 +118,8 @@ export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps
         page: tone('--color-bg'),
         card: tone('--color-bg-elevated'),
       });
-      if (last) draw(last);
+      // 要一帧新的：上一帧之后画面自己又走了一段，拿旧的重画会往回跳
+      if (last) controller.tick(Date.now());
     };
     dress();
     const watch = new MutationObserver(dress);
