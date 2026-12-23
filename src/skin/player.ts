@@ -80,7 +80,6 @@ export class Player {
   private root?: Item;
   private drawn = '';
   private frame = 0;
-  private touched = 0;
 
   constructor(mount: HTMLElement, skin: Skin, setup: Setup) {
     [this.mount, this.setup] = [mount, setup];
@@ -141,7 +140,6 @@ export class Player {
   }
 
   private apply(first: boolean) {
-    this.touched = clock();
     this.stage.steps = [];
     this.root!.apply(this.state, 'currentColor', first || Boolean(this.setup.calm));
   }
@@ -175,18 +173,6 @@ export class Player {
     const half = Math.min(parseFloat(width), parseFloat(height)) / 2;
     const radius = r.endsWith('%') ? half : Math.min(half, parseFloat(r));
     return { width: parseFloat(width), height: parseFloat(height), radius };
-  }
-
-  /** 停在上一次 update / set 之后第 t 秒，截图对比用；停下以后就不再动了 */
-  freeze(t: number) {
-    cancelAnimationFrame(this.frame);
-    const late = clock() - this.touched;
-    for (const run of this.el.getAnimations({ subtree: true })) {
-      const passed = run.startTime === null ? 0 : late;
-      const at = Number(run.currentTime) + (t - passed) * run.playbackRate * 1000;
-      run.pause();
-      run.currentTime = at;
-    }
   }
 
   destroy() {

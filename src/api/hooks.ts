@@ -118,10 +118,6 @@ export const useSetPlanArchived = () =>
 
 export const useDeletePlan = () => useDataMutation((id: number) => api.deletePlan(id));
 
-export const useStartTimer = () => useDataMutation((planId: number) => api.startTimer(planId));
-
-export const useStopTimer = () => useDataMutation(() => api.stopTimer());
-
 export const useAnswerCountdownReminder = () =>
   useDataMutation(({ sessionId, pause }: { sessionId: number; pause: boolean }) =>
     api.answerCountdownReminder(sessionId, pause),
