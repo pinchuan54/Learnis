@@ -90,6 +90,8 @@ pub struct Settings {
     pub away_pause: bool,
     /// 键鼠多少分钟没动算离开
     pub away_minutes: i64,
+    /// 扣除离开的时间后，从现在接着计时；关掉就保持暂停
+    pub away_continue: bool,
     /// 月历下方显示图例（各颜色的含义）
     pub show_calendar_legend: bool,
     /// 顶部导航左上角显示应用名称（关闭后只显示标志）
@@ -131,6 +133,7 @@ impl Default for Settings {
             long_session_minutes: 180,
             away_pause: true,
             away_minutes: 10,
+            away_continue: true,
             show_calendar_legend: true,
             show_app_name: true,
             float_auto: true,
@@ -288,6 +291,7 @@ mod tests {
         assert!(settings.show_app_name);
         assert!(settings.away_pause);
         assert_eq!(settings.away_minutes, 10);
+        assert!(settings.away_continue);
         assert_eq!(settings.window_material, WindowMaterial::Mica);
         assert_eq!(settings.window_opacity, 0);
 
@@ -301,6 +305,9 @@ mod tests {
         let updated = update(&conn, &json!({ "showCalendarLegend": false })).unwrap();
         assert!(!updated.show_calendar_legend);
         assert!(!get(&conn).unwrap().show_calendar_legend);
+
+        update(&conn, &json!({ "awayContinue": false })).unwrap();
+        assert!(!get(&conn).unwrap().away_continue);
     }
 
     #[test]

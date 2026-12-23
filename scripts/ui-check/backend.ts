@@ -25,6 +25,7 @@ const SETTINGS: Api.Settings = {
   longSessionMinutes: 180,
   awayPause: true,
   awayMinutes: 10,
+  awayContinue: true,
   showCalendarLegend: true,
   showAppName: true,
   floatAuto: true,

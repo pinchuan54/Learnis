@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { useAnswerAway, useAway, useClock, useTimerStatus } from '../../api/hooks';
+import { useAnswerAway, useAway, useClock, useSettings, useTimerStatus } from '../../api/hooks';
 import { PauseIcon } from '../../components/icons';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../components/ui/toast/ToastContext';
@@ -15,6 +15,7 @@ export function AwayCard() {
   const { data: away } = useAway();
   const { data: status } = useTimerStatus();
   const { data: clock } = useClock();
+  const { data: settings } = useSettings();
   const answer = useAnswerAway();
   const toast = useToast();
   const titleId = useId();
@@ -63,7 +64,7 @@ export function AwayCard() {
       {away.idle && <p className={styles.hint}>看网课时容易误判，可以在设置里调长时间或关闭</p>}
       <div className={styles.actions}>
         <Button size="sm" onClick={() => respond(false)}>
-          扣除
+          {settings?.awayContinue === false ? '扣除并暂停' : '扣除'}
         </Button>
         <Button size="sm" variant="primary" onClick={() => respond(true)}>
           保留
