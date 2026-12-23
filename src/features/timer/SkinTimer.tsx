@@ -82,9 +82,14 @@ export function SkinTimer({ name, controller }: { name: TimerStyle; controller: 
 
     /** 用界面现在的颜色；换深浅色、换系统材质时马上重画 */
     const page = document.documentElement;
+    const brush = document.createElement('canvas').getContext('2d')!;
     const dress = () => {
       const css = getComputedStyle(page);
-      const tone = (name: string) => css.getPropertyValue(name).trim();
+      // 样式打包后可能写成 #fff、red，借画布换成皮肤认的六位写法
+      const tone = (name: string) => {
+        brush.fillStyle = css.getPropertyValue(name);
+        return brush.fillStyle;
+      };
       player.setup.theme = page.dataset.theme === 'dark' ? 'dark' : 'light';
       Object.assign(colors, {
         accent: tone('--color-accent'),

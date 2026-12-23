@@ -30,6 +30,7 @@ export interface Scene {
 type Row = Omit<Scene, 'theme'>;
 
 const ANALOG: Partial<Settings> = { timerStyle: 'analog' };
+const MATERIAL: Partial<Settings> = { windowMaterial: 'mica', windowOpacity: 30 };
 const COUNT_UP: Partial<Settings> = { timerDisplay: 'countUp' };
 
 const MAIN: Row[] = [
@@ -112,12 +113,11 @@ export const scenes: Scene[] = [
   ...MAIN_MOVING,
   { name: '最小窗口-今天', url: '/#/today', theme: 'light', size: [960, 640] },
   { name: '最小窗口-计划', url: '/#/plans', theme: 'light', size: [960, 640] },
-  {
-    name: '系统材质',
-    url: '/#/today',
-    theme: 'light',
-    settings: { windowMaterial: 'mica', windowOpacity: 30 },
-    replies: { sync_window_material: true },
-  },
+  ...[
+    { name: '系统材质', settings: MATERIAL },
+    { name: '系统材质-物理秒表', settings: { ...MATERIAL, ...ANALOG } },
+  ].map((row): Scene => {
+    return { ...row, url: '/#/today', theme: 'light', replies: { sync_window_material: true } };
+  }),
   ...floats,
 ];
