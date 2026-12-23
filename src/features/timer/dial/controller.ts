@@ -218,6 +218,7 @@ export class DialController {
     if (this.engine.mode !== 'drag') {
       this.wasRunning = this.running;
       if (this.running) {
+        this.roll(t);
         this.base = this.learnedAt(t);
         this.baseAt = t;
         this.running = false;

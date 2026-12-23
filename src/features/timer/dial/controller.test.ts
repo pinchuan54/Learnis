@@ -212,6 +212,22 @@ describe('DialController 按需调度', () => {
     controller.stop();
   });
 
+  it('正好跨过一秒时按下，数字照样滚过去', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ studiedSeconds: 100, studiedAt: 1000 });
+    controller.start();
+    flushOneRaf();
+    vi.advanceTimersByTime(1000);
+    controller.grab('digital', 'minute', 60, Date.now());
+    const values = seen(play(controller, 400));
+    expect(values[0]).toBeLessThan(100.01);
+    expect(values.at(-1)).toBeGreaterThan(100.3);
+    expect(values.at(-1)).toBeLessThan(100.5);
+    controller.stop();
+  });
+
   it('暂停后滚完就不再醒', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);

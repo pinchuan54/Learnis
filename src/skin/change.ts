@@ -197,21 +197,24 @@ export class Chars {
     const { parts } = this.change;
     const end = Math.max(...parts.map((part) => part.time[1]));
     for (const run of slot.runs) run.cancel();
-    slot.runs = slot.layers.flatMap((el, i) => {
+    slot.runs = slot.layers.map((el, i) => {
       const [from, to] = parts[i].time;
-      const frames = at.map((p) => {
+      const look = (p: number) => {
         const mine = Math.min(1, Math.max(0, (p * end - from) / (to - from)));
-        const look = pose(parts[i], mine, 1, `${this.line}em`);
+        const style = pose(parts[i], mine, 1, `${this.line}em`);
         // 一直看得见的不写 visibility：带上它，浏览器就不肯放到合成线程去播
-        if (from === 0 && to === end) return look;
+        if (from === 0 && to === end) return style;
         const seen = p * end >= from && (p * end < to || to === end);
-        return { visibility: seen ? 'visible' : 'hidden', ...look };
+        return { ...style, visibility: seen ? 'visible' : 'hidden' };
+      };
+      el.style.visibility = 'visible';
+      const run = el.animate([...at, at.at(-1)!].map(look), {
+        duration: at.length * SAMPLE_MS,
+        fill: 'forwards',
       });
-      Object.assign(el.style, { visibility: 'visible', willChange: 'transform' }, frames[0]);
-      if (at.length < 2) return [];
-      const run = el.animate(frames, { duration: (at.length - 1) * SAMPLE_MS, fill: 'forwards' });
-      // 不等下一帧，现在就开始走
-      run.startTime = document.timeline.currentTime;
+      // 有后面的现在就开始走，不等下一帧。不动时也用动画而不是写样式，字才不会对齐到整像素、左右一跳
+      if (at.length > 1) run.startTime = document.timeline.currentTime;
+      else run.pause();
       return run;
     });
   }
