@@ -148,7 +148,9 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
     if (pointer === null) return;
     pointer = null;
     feel({ pressed: false });
-    void api.releaseFloat(partOf(document.elementFromPoint(clientX, clientY)));
+    // 鼠标被别的程序抢走时不算点击
+    const under = type === 'pointerup' ? document.elementFromPoint(clientX, clientY) : null;
+    void api.releaseFloat(partOf(under));
   });
 }
 /** 真的拖起来了才捕获鼠标，移出窗口也收得到；单纯点一下，按钮照常有按下的样子 */

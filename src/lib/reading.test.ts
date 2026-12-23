@@ -24,6 +24,18 @@ describe('readingOf', () => {
     expect(readingOf('countUp', 60, 10.25, true, color).seconds).toBe(10.25);
   });
 
+  it('倒计时减到 0 以后，指针马上掉头往前走，不会先倒过 0 再跳回来', () => {
+    for (const learned of [58.5, 59.75, 60, 60.25, 61.5]) {
+      const { seconds, heading } = readingOf('countDown', 60, learned, true, color);
+      expect([seconds, heading]).toEqual([Math.abs(60 - learned), learned < 60 ? -1 : 1]);
+    }
+    // 0 是减下来的，这一下数字照样往回滚
+    expect(readingOf('countDown', 60, 60, true, color)).toMatchObject({
+      dir: -1,
+      texts: { clock: '0:00' },
+    });
+  });
+
   it('学过目标后一轮一轮加深，下面垫着上一轮', () => {
     expect(read(900).colors).toEqual({ plan: '第 0 轮', accent: '第 0 轮', under: '第 0 轮' });
     expect(read(4500)).toMatchObject({

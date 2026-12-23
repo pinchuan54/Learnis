@@ -20,8 +20,10 @@ export interface Reading {
   texts: Record<Show, string>;
   /** 今天已学多少秒，一直在变大 */
   studied: number;
-  /** 表上的秒数，和它在变大（1）还是变小（-1）。方向只看 dir */
+  /** 表上的秒数，和它接下来变大（1）还是变小（-1），指针、刻度照着走 */
   seconds: number;
+  heading: 1 | -1;
+  /** 换字往哪边滚。只有倒计时减到 0 的那一秒和 heading 不同：数字是减下来的，接下来往上加 */
   dir: 1 | -1;
   /** 今天的进度，0 ~ 1 */
   progress: number;
@@ -106,7 +108,8 @@ export type Keys = (Num | [at: number, Num])[];
  * 会动的值：
  * - by：跟着表上的数走。minute 一分钟走完一遍，hour 一小时，halfday 十二小时，progress 今天的进度。
  *   倒计时数字往回走，跟着它的也往回走。不写 keys 就是 0 到 1；
- * - every：每隔几秒从头来一遍，只在计时的时候走，永远往前。
+ * - every：每隔几秒从头来一遍，只在计时的时候走，永远往前。写 1 的和数字同时换秒；
+ *   别的整秒数跟着今天已学走，60 就是一分钟一圈；带小数的从出现那一刻开始。
  */
 export type Value =
   | Num

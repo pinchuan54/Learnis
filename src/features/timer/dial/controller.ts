@@ -55,6 +55,8 @@ export interface DialFrame {
   /** 刚撞到的边界：-1 下限 / 1 上限 / 0 没有 */
   limit: number;
   badge: BadgeState;
+  /** 窗口看得见。看不见时给最后一帧，画面自己在走的也停下 */
+  visible: boolean;
 }
 
 /** 订阅者返回 true 表示仍有本地过渡动画未结束，需要继续按帧推进 */
@@ -314,16 +316,19 @@ export class DialController {
     return () => this.listeners.delete(listener);
   }
 
-  /** 窗口隐藏时暂停帧循环与定时器，重新可见时跳到当前整秒并唤醒 */
+  /** 窗口隐藏时正按着的当作松手，给完最后一帧就不再推进；重新可见时跳到当前整秒并唤醒 */
   setVisible(visible: boolean): void {
     if (this.visible === visible) return;
     this.visible = visible;
-    if (!visible) {
-      this.cancelScheduled();
+    const t = Date.now();
+    if (visible) {
+      this.shown = this.still(t);
+      this.wake();
       return;
     }
-    this.shown = this.still(Date.now());
-    this.wake();
+    this.release(t);
+    this.tick(t);
+    this.cancelScheduled();
   }
 
   /** 皮肤里有没有一位一位滚动的数字。没有的话走秒直接跳到整秒，不用为滚动逐帧推进 */
@@ -434,6 +439,7 @@ export class DialController {
       part: this.part,
       limit: t - this.engine.limitAt < 1600 ? this.engine.limit : 0,
       badge: this.badge(t),
+      visible: this.visible,
     };
     let animating = false;
     for (const listener of this.listeners) {

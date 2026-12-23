@@ -27,7 +27,10 @@ use node::{Cx, Node, Rect};
 pub struct Reading {
     pub texts: Texts,
     pub studied: f64,
+    /// 表上的秒数，和它接下来变大（1）还是变小（-1），指针、刻度照着走
     pub seconds: f64,
+    pub heading: i8,
+    /// 换字往哪边滚。只有倒计时减到 0 的那一秒和 `heading` 不同
     pub dir: i8,
     pub progress: f64,
     pub state: Flags,
@@ -180,7 +183,9 @@ pub struct Player {
     view: View,
     state: State,
     reading: Option<Reading>,
+    /// 慢慢起停的钟，和跟数字分秒不差的钟（每秒一下的用它）
     flow: Flow,
+    beat: Flow,
     root: Node,
 }
 
@@ -191,6 +196,7 @@ macro_rules! cx {
             skin: &$me.skin,
             reading: $me.reading.as_ref().expect("先 update 再画"),
             flow: &$me.flow,
+            beat: &$me.beat,
             fonts: &*$me.fonts,
             dark: $me.dark,
             calm: $me.calm,
@@ -221,6 +227,7 @@ impl Player {
             state,
             reading: None,
             flow: Flow::default(),
+            beat: Flow::default(),
             root,
         }
     }
@@ -229,8 +236,12 @@ impl Player {
     pub fn update(&mut self, reading: Reading, now: f64) {
         let running = reading.state.running;
         let was = self.reading.as_ref().map(|reading| reading.state.running);
+        let off = |clock: &Flow| (reading.studied - clock.seconds(now)).abs();
+        if was != Some(running) || off(&self.beat) > 0.05 {
+            self.beat.jump(reading.studied, running, now);
+        }
         // 改了已学、跨天才重新对表；正常走秒、开始、暂停都不打断
-        if was.is_none() || (reading.studied - self.flow.seconds(now)).abs() > 2.0 {
+        if was.is_none() || off(&self.flow) > 2.0 {
             self.flow.jump(reading.studied, running, now);
         } else if was != Some(running) {
             self.flow.run(running, now);
@@ -376,6 +387,7 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::draw::{Draw, Piece};
+    use super::motion::{Motion, What};
     use super::paint::Painter;
     use super::*;
     use serde_json::json;
@@ -418,6 +430,7 @@ mod tests {
             },
             studied: 4986.0,
             seconds: 5814.0,
+            heading: -1,
             dir: -1,
             progress: 0.46,
             state: Flags {
@@ -605,6 +618,113 @@ mod tests {
         let paused = player.frame(4.0);
         assert_eq!(paused.until, f64::INFINITY);
         picture(&paused.pieces);
+    }
+
+    /// 画面里交给系统播的动作
+    fn motions(pieces: &[Piece]) -> Vec<Motion> {
+        let inside = |piece: &Piece| match piece {
+            Piece::Picture(_) => Vec::new(),
+            Piece::Moving { group, kids } => [group.motions.clone(), motions(kids)].concat(),
+        };
+        pieces.iter().flat_map(inside).collect()
+    }
+
+    /// 读数停在这一秒或者正在走，已学是 `studied`
+    fn studied(studied: f64, running: bool) -> Reading {
+        Reading {
+            studied,
+            ..reading("54", running)
+        }
+    }
+
+    /// 脉搏和数字同时换秒，不管是暂停着打开的，还是途中换了别处的钟
+    #[test]
+    fn pulse_beats_with_the_digits() {
+        let mut player = player(named("minimal").unwrap());
+        player.set("flow", "pulse", 0.0);
+        player.update(studied(100.25, false), 0.0);
+        player.update(studied(100.25, true), 5.0);
+        let beat = |player: &Player, now| {
+            let found = motions(&player.frame(now).pieces);
+            let pulse = found.iter().find(|motion| motion.what == What::Scale);
+            pulse.expect("圆点在跳").phase(now)
+        };
+        // 开始后 0.75 秒是 101 秒，每到整秒从头跳
+        for (now, phase) in [(6.0, 0.25), (6.75, 0.0), (9.0, 0.25)] {
+            let off = beat(&player, now) - phase;
+            assert!((off - off.round()).abs() < 1e-4, "{now} 秒");
+        }
+        // 主窗口的表比这边慢 0.6 秒
+        player.update(studied(104.0, true), 9.35);
+        assert!(beat(&player, 9.35) < 1e-4);
+    }
+
+    /// 倒计时减到 0 的那一刻，刻度带从停的地方掉头往前走
+    #[test]
+    fn ruler_turns_around_at_the_target() {
+        let mut player = player(named("minimal").unwrap());
+        player.set("flow", "ruler", 0.0);
+        let mut place = |seconds, heading, now| {
+            let reading = Reading {
+                seconds,
+                heading,
+                ..studied(100.0 + now, true)
+            };
+            player.update(reading, now);
+            let found = motions(&player.frame(now).pieces);
+            let ruler = found.iter().find(|motion| motion.what == What::X);
+            let ruler = ruler.expect("刻度带在走");
+            let lap = (ruler.keys[0].1 - ruler.keys[1].1).abs();
+            [0.0, 0.25].map(|later| (ruler.at(now + later) / lap).rem_euclid(1.0))
+        };
+        let [before, turn] = place(0.25, -1, 0.75);
+        let [same, after] = place(0.0, 1, 1.0);
+        let apart = |a: f32, b: f32| ((a - b) - (a - b).round()).abs();
+        assert!(apart(turn, same) < 1e-4, "{turn} {same}");
+        assert!(apart(after, before) < 1e-4, "{after} {before}");
+        assert!(apart(after, same) > 1e-3);
+    }
+
+    /// 呼吸对不上整秒，每次都从最亮开始，不会忽然暗一下
+    #[test]
+    fn breathing_starts_from_the_top() {
+        let mut player = player(named("minimal").unwrap());
+        player.set("flow", "none", 0.0);
+        player.update(studied(100.0, true), 0.0);
+        for (away, back) in [(3.3, 4.1), (7.7, 9.2)] {
+            player.set("open", "true", away);
+            player.set("open", "false", back);
+            let since = motions(&player.frame(back + 0.6).pieces);
+            let breath = since.iter().find(|motion| motion.what == What::Opacity);
+            let start = breath.expect("圆点在呼吸").start;
+            assert!((start - back).abs() < 1e-6, "{start} {back}");
+        }
+    }
+
+    /// 减弱动画时不跳，圆点就是平时那么大
+    #[test]
+    fn calm_pulse_rests_at_its_own_size() {
+        let mut player = Player {
+            calm: true,
+            ..player(named("minimal").unwrap())
+        };
+        player.set("flow", "pulse", 0.0);
+        player.update(studied(100.0, true), 0.0);
+        let frame = player.frame(0.5);
+        assert!(motions(&frame.pieces).is_empty());
+        assert_eq!(frame.taps[0].1.rect.w, 8.0);
+    }
+
+    /// 小圆表的按钮要鼠标停上来才显出来，看不见的时候也能点
+    #[test]
+    fn a_clear_button_still_takes_taps() {
+        let mut player = player(named("dial").unwrap());
+        player.update(reading("54", true), 0.0);
+        let taps = player.frame(0.0).taps;
+        let [(Tap::Toggle, area)] = taps[..] else {
+            panic!("只有一个按钮");
+        };
+        assert!((area.rect.w - 28.0 * 0.8).abs() < 1e-3, "{area:?}");
     }
 
     /// 一直在转的层，里面按两倍大画，能点的地方还是原来那么大

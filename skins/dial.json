@@ -271,7 +271,7 @@
           {
             "if": "flow=none|flow=pulse",
             "use": "full",
-            "rotate": { "every": 60, "keys": [-6, 354] },
+            "rotate": { "every": 60, "keys": [0, 360] },
             "children": [
               {
                 "left": 25.8,

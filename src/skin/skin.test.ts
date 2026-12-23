@@ -15,6 +15,7 @@ const reading: Reading = {
   texts: { clock: '1:36:54', hm: '1:36', hh: '01', h: '1', mm: '36', ss: '54', sign: '' },
   studied: 4986,
   seconds: 5814,
+  heading: -1,
   dir: -1,
   progress: 0.46,
   state: { running: true, over: false, drain: true, under: false, level: 0 },

@@ -12,6 +12,7 @@ pub struct Cx<'a> {
     pub skin: &'a Skin,
     pub reading: &'a Reading,
     pub flow: &'a Flow,
+    pub beat: &'a Flow,
     pub fonts: &'a dyn Fonts,
     pub dark: bool,
     /// 减弱动画：样子直接换，也不一直转
@@ -110,6 +111,8 @@ pub struct Node {
     pub on: bool,
     pub look: Look,
     tracks: HashMap<Prop, Track>,
+    /// 一直在动的，出现时钟走到几
+    since: HashMap<Prop, f64>,
     pub text: String,
     pub slots: Vec<Slot>,
     pub turn: Option<Turn>,
@@ -154,12 +157,12 @@ fn mix(keys: &[(f32, Num)], phase: f32) -> Num {
     }
 }
 
-/// 不自己动的值现在是多少；一直在动的取它起步时的样子
+/// 不自己动的值现在是多少；隔几秒来一遍的取它收住时的样子
 fn still(value: &Value, reading: &Reading) -> Num {
     let part = |period: f64| (reading.seconds / period).rem_euclid(1.0) as f32;
     match value {
         Value::Still(num) => *num,
-        Value::Every { keys, .. } => keys.0[0].1,
+        Value::Every { keys, .. } => keys.0[keys.0.len() - 1].1,
         Value::By { by, keys } => {
             let phase = match by {
                 By::Minute => part(60.0),
@@ -172,14 +175,30 @@ fn still(value: &Value, reading: &Reading) -> Num {
     }
 }
 
-/// 一直在动的值写成一个动作；`px` 把值换算成动作用的单位
-pub fn motion(value: &Value, what: What, cx: &Cx, px: &dyn Fn(Num) -> f32) -> Motion {
+/// 一直在动的值写成一个动作；`since` 是它出现时钟走到几，`px` 把值换算成动作用的单位
+fn motion(value: &Value, what: What, cx: &Cx, since: f64, px: &dyn Fn(Num) -> f32) -> Motion {
     let ahead = cx.flow.seconds(cx.now);
     let (seconds, at, keys, ease, back) = match value {
-        Value::Every { every, keys, ease } => (f64::from(*every), ahead, keys, *ease, false),
+        Value::Every { every, keys, ease } => {
+            // 每秒一下的和数字同时换秒；周期带小数的对不上整秒，从出现那一刻算起
+            let at = if *every == 1.0 {
+                cx.beat.seconds(cx.now)
+            } else if every.fract() == 0.0 {
+                ahead
+            } else {
+                ahead - since
+            };
+            (f64::from(*every), at, keys, *ease, false)
+        }
         Value::By { keys, .. } => {
-            let at = cx.reading.seconds + f64::from(cx.reading.dir) * (ahead - cx.reading.studied);
-            (60.0, at, keys, Curve::LINEAR, cx.reading.dir < 0)
+            let Reading {
+                seconds,
+                heading,
+                studied,
+                ..
+            } = cx.reading;
+            let at = seconds + f64::from(*heading) * (ahead - studied);
+            (60.0, at, keys, Curve::LINEAR, *heading < 0)
         }
         Value::Still(_) => unreachable!("不动的值没有动作"),
     };
@@ -243,6 +262,7 @@ impl Node {
             on: false,
             look: Look::default(),
             tracks: HashMap::new(),
+            since: HashMap::new(),
             text: String::new(),
             slots: Vec::new(),
             turn: None,
@@ -260,6 +280,7 @@ impl Node {
             .is_none_or(|condition| holds(condition, state))
             && (own.show.is_none() || !shown(own.show).is_empty());
         if !self.on {
+            self.since.clear();
             return;
         }
         let mut aim = Aim::new(&self.layer, state);
@@ -268,8 +289,11 @@ impl Node {
         for &prop in &self.props {
             // 一直在动的不算过渡：开始、停下时都直接换
             if !cx.calm && prop != Prop::Trim && self.looping(prop).is_some() {
+                let since = self.since.entry(prop);
+                since.or_insert_with(|| cx.flow.seconds(cx.now));
                 continue;
             }
+            self.since.remove(&prop);
             let (to, driven) = target(&self.look, prop, cx, &ink);
             let track = self
                 .tracks
@@ -396,12 +420,27 @@ impl Node {
         value.as_ref().filter(|value| loops(value))
     }
 
+    /// 这一项一直在动的话，是什么动作
+    pub fn motion(
+        &self,
+        prop: Prop,
+        what: What,
+        cx: &Cx,
+        px: &dyn Fn(Num) -> f32,
+    ) -> Option<Motion> {
+        let value = self.looping(prop).filter(|_| !cx.calm)?;
+        let since = self.since.get(&prop).copied().unwrap_or_default();
+        Some(motion(value, what, cx, since, px))
+    }
+
     /// 只画线的哪一段
     pub fn trim(&self, cx: &Cx) -> Option<[f32; 2]> {
         let ends = self.get(Prop::Trim, cx.now)?;
         let values = self.look.trim.as_ref()?;
         let end = |i: usize| match &values[i] {
-            value if loops(value) && !cx.calm => motion(value, What::X, cx, &|v| v.px).at(cx.now),
+            value if loops(value) && !cx.calm => {
+                motion(value, What::X, cx, 0.0, &|v| v.px).at(cx.now)
+            }
             _ => ends[i].clamp(0.0, 1.0),
         };
         Some([end(0), end(1)])

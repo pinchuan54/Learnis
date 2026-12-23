@@ -20,8 +20,8 @@ const listeners = new Set<() => void>();
 const sendToFloat = () => {
   if (inTauri) void emit(LIVE_TIMER_EVENT, live).catch(() => {});
 };
-// 页面刚打开，还没有表：清掉上一个页面留下的读数
-sendToFloat();
+// 打开的页面没有表，清掉上一个页面留下的读数。有表的页面自己会给，先清掉的话悬浮窗会变过去又变回来
+if (!/^#\/(today|day)/.test(location.hash)) sendToFloat();
 
 /** 计时面板每帧调用，离开时传 null；换了计划、跨过整秒或切换正 / 倒计时才通知 */
 export function publishLiveLearned(next: (LiveLearned & { display: TimerDisplay }) | null): void {
