@@ -43,7 +43,7 @@ npm run rust:lint    # Clippy
 npm run rust:test    # Rust 单元测试
 ```
 
-PR 和 `main` 会在 Windows、macOS、Linux 上自动跑同样的检查（`.github/workflows/check.yml`）。目前只发布 Windows 安装包，另外两个平台保证能编译、测试能通过。
+PR 和 `main` 会在 Windows、macOS、Linux 上自动跑同样的检查（`.github/workflows/check.yml`）。只开发和发布 Windows 版；macOS、Linux 只占位，保证能编译、测试能通过，没有在真机上试过。
 
 改了界面代码，再跑一次截图对比，约半分钟（Windows，需要 Microsoft Edge 和 Node.js 22.18 以上）：
 
@@ -59,7 +59,7 @@ npm run check:ui -- --only=悬浮窗 # 只比名字里有这几个字的画面
 
 - **Rust 端是唯一的数据来源**：SQLite 存储、计划分配、计时、调整、统计都在 `src-tauri/src/domain` 中实现并配单元测试；前端只负责界面，通过命令读写数据。
 - **引用方向**：页面和外壳（`pages`、`layouts`）→ 功能（`features`）→ 公共部分（`components`、`api`、`hooks`、`skin`、`theme`、`lib`），写反时 ESLint 会报错。写反了多半是放错了位置，挪过去即可。
-- **平台差异只在一处**：直接调系统接口的代码都在 `src-tauri/src/platform/`，每个平台一份实现，接口一样，别处不判断平台。加新的系统能力时，两边都要给出实现或替代。
+- **平台差异只在一处**：直接调系统接口的代码都在 `src-tauri/src/platform/`，`win/` 是实现，`other.rs` 是别的平台的占位，接口一样，别处不判断平台。加新的系统能力时，两边都要写。
 - **计时读数只有一份规则**：表上显示什么、进度到哪、什么时候变色、什么时候加「+」，主窗口由 `src/lib/readout.ts` 和 `src/lib/reading.ts` 算（拖动时每一帧都要），悬浮窗由后端 `src-tauri/src/float/reading.rs` 算。两边用同一张用例表 `src/lib/readout.cases.json` 测试，改规则先改这张表。
 - **主窗口要看时才建**：关到托盘就销毁，网页引擎跟着退出。销毁前页面交出自己停在哪，再打开时还原（`src-tauri/src/desktop/main_window.rs`、`src/layouts/useMainWindow.ts`）。所以要一直运行的事（提醒、跨天、快捷键）只能放后端；页面上关掉再打开还要在的临时状态用 `useKept`。
 - **悬浮窗只管画**：显示什么、窗口摆在哪都由后端定（`src-tauri/src/float/`）。画面有两种，网页的（`src/float.ts`）和原生的（`float/native.rs`，不开浏览器，目前只有 Windows），都只画推来的内容，报告自己量到多大、按在哪个部件上。Windows 上用原生的，开不起来时自动换成网页的并记进日志；其他平台用网页的。设环境变量 `LEARNIS_FLOAT=web` 只用网页的，对比、排查问题时用。
@@ -98,7 +98,7 @@ src-tauri/src/       桌面端（Rust）
   float/             悬浮窗：显示的内容和读数、摆放与拖动、右键菜单、两种画面（网页的、原生的）
   skin/              原生的皮肤播放器：把 skins/ 里的数据算成图和动作，不带平台代码
   desktop/           主窗口的开关、托盘、全局快捷键、计时监视（归零提醒、长时间提醒、跨天）、系统通知、开机自启与检查更新
-  platform/          和操作系统直接打交道的代码，每个平台一份实现（win 与 other）
+  platform/          和操作系统直接打交道的代码：win 是实现，other 是别的平台的占位
   commands.rs        暴露给前端的命令
   time.rs            时区、日界线与跨天切分
 ```
