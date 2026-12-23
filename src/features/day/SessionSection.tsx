@@ -57,7 +57,7 @@ export function SessionSection({
                     {formatTimeOfDay(session.startAt, timeZone)} –{' '}
                     {session.endAt === null ? '现在' : formatTimeOfDay(session.endAt, timeZone)}
                     <span className={styles.duration}>
-                      {formatSeconds((end - session.startAt) / 1000)}
+                      {formatSeconds((end - session.startAt - session.heldMs) / 1000)}
                     </span>
                   </span>
                   <span className={blocks.rowMeta}>

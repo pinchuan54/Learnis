@@ -37,7 +37,7 @@ export interface DialFrame {
   /** 实际采用的显示方式：没有目标时倒计时退回正计时 */
   display: TimerDisplay;
   targetSeconds: number;
-  /** 在计时。按住时后端虽然停了表，仍算在计时 */
+  /** 在计时。按住时表停住，仍算在计时 */
   running: boolean;
   /** 带走秒动画的已保存已学（滚动的数字用） */
   learnedShown: number;
@@ -64,8 +64,8 @@ type Listener = (frame: DialFrame) => boolean | void;
 
 /** 控制器要调用的后端接口 */
 export interface DialApi {
-  stopTimer: () => Promise<unknown>;
-  addCorrection: (planId: number, seconds: number, resume: boolean) => Promise<unknown>;
+  /** 记一笔修正（秒），和计时中按住了多久（毫秒，不算学习）；撤销时都是相反数 */
+  addCorrection: (planId: number, seconds: number, heldMs: number) => Promise<unknown>;
   /** 一批请求都完成后刷新数据 */
   refresh: () => Promise<unknown>;
   /** 请求失败时的处理，也可以之后用 setErrorHandler 设置 */
@@ -76,6 +76,8 @@ export interface DialApi {
 const SESSION_MS = 5000;
 /** 交给浏览器播的，播完前这么久醒来，换字前后那几帧自己画，才接得上 */
 const EARLY_MS = 32;
+/** 撤销时还回来的按住时间加得多快（弹簧系数），和数字滑回去差不多同时到 */
+const REPAY_OMEGA = 5;
 
 const whole = (seconds: number) => Math.floor(seconds + 1e-6);
 
@@ -93,7 +95,10 @@ export class DialController {
   private base = 0;
   private baseAt = 0;
   private running = false;
+  /** 正按着，按下时在计时 */
   private wasRunning = false;
+  /** 撤销时还回来的按住时间（秒）：从 at 起慢慢加上，不一下子跳过去 */
+  private owed = { seconds: 0, at: 0 };
   private sign = 1;
   private pending = 0;
   private queue: Promise<unknown> = Promise.resolve();
@@ -101,6 +106,8 @@ export class DialController {
   private shown = { value: 0, vel: 0, at: 0 };
   private session = {
     total: 0,
+    /** 计时中按住了多久（毫秒） */
+    held: 0,
     touched: false,
     undone: false,
     lastAt: -Infinity,
@@ -136,6 +143,11 @@ export class DialController {
     const planChanged = this.server?.planId !== state.planId;
     this.server = state;
     this.serverDirty = true;
+    // 换了计划、按住时在别处暂停了：松手后不接着走，撤销时也没有时间可还
+    if (planChanged || !state.running) {
+      this.wasRunning = false;
+      this.session.held = 0;
+    }
     if (planChanged) {
       this.session = {
         ...this.session,
@@ -155,6 +167,7 @@ export class DialController {
     this.base = s.studiedSeconds;
     this.baseAt = s.studiedAt;
     this.running = s.running;
+    this.owed.seconds = 0;
     this.serverDirty = false;
     if (jump) this.shown = this.still(Date.now());
   }
@@ -166,7 +179,16 @@ export class DialController {
 
   /** 本地时钟模型下的今天已学（秒） */
   learnedAt(t: number): number {
+    return this.savedAt(t) - this.owedAt(t);
+  }
+
+  private savedAt(t: number): number {
     return this.base + (this.running ? Math.max(0, (t - this.baseAt) / 1000) : 0);
+  }
+
+  private owedAt(t: number): number {
+    const { seconds, at } = this.owed;
+    return springStep(seconds, 0, REPAY_OMEGA, Math.max(0, t - at) / 1000)[0];
   }
 
   /** 显示上的今天已学（含正在拨动的部分） */
@@ -186,7 +208,7 @@ export class DialController {
     return readout(display, targetSeconds, this.displayedLearned(t));
   }
 
-  /** 按顺序执行请求：计时操作必须一个接一个，避免「暂停」和「接着计时」顺序颠倒 */
+  /** 按顺序执行请求：开始、暂停、修正必须一个接一个，顺序不能颠倒 */
   run(op: () => Promise<unknown>): Promise<void> {
     this.pending += 1;
     const next = this.queue
@@ -210,9 +232,8 @@ export class DialController {
   // ---------- 操作 ----------
 
   /**
-   * 按住某个部件开始拖：正在计时就先暂停（调整用掉的时间不计入）。
-   * 后端虽然停了表，界面上仍当作在计时：松手接着计时之前不刷新数据，
-   * 「暂停」按钮和顶部计时胶囊都保持原样。
+   * 按住某个部件开始拖：正在计时就让表停住（调整用掉的时间不计入）。后端照常在计时，
+   * 松手时才告诉它按住了多久，所以一次计时不会断成几条，「暂停」按钮和顶部计时胶囊也保持原样。
    */
   grab(owner: string, part: string, unit: DialUnit, t: number): void {
     const planId = this.server?.planId;
@@ -221,11 +242,9 @@ export class DialController {
       this.wasRunning = this.running;
       if (this.running) {
         this.shown = this.rolled(t);
-        this.base = this.learnedAt(t);
+        this.base = this.savedAt(t);
         this.baseAt = t;
         this.running = false;
-        this.pending += 1;
-        void this.run(() => this.api.stopTimer());
       }
     }
     this.owner = owner;
@@ -246,19 +265,19 @@ export class DialController {
   release(t: number): void {
     if (this.engine.mode !== 'drag') return;
     const landing = this.engine.release(t, this.bounds(t));
-    const resume = this.wasRunning;
-    this.wasRunning = false;
     this.land(landing, t);
-    if (resume) {
+    let held = 0;
+    if (this.wasRunning) {
+      held = Math.max(0, Math.round(t - this.baseAt));
+      this.wasRunning = false;
       this.running = true;
       this.baseAt = t;
+      this.session.held += held;
     }
     const planId = this.server?.planId;
-    if (planId != null && (landing !== 0 || resume)) {
-      void this.run(() => this.api.addCorrection(planId, landing, resume));
+    if (planId != null && (landing !== 0 || held !== 0)) {
+      void this.run(() => this.api.addCorrection(planId, landing, held));
     }
-    // 接着计时的请求已经排上，放开按住时对刷新的拦截
-    if (resume) this.pending -= 1;
     this.wake();
   }
 
@@ -276,25 +295,28 @@ export class DialController {
     }
     this.land(landing, t);
     const planId = s.planId;
-    void this.run(() => this.api.addCorrection(planId, landing, false));
+    void this.run(() => this.api.addCorrection(planId, landing, 0));
     this.wake();
   }
 
-  /** 撤销这一轮：修正退回去，数字从现在的位置平滑滑回去（计时不停） */
+  /** 撤销这一轮，像没拖过一样：修正和按住的时间都退回去，数字从现在的位置平滑滑回去（计时不停） */
   undo(): void {
     const s = this.server;
-    const total = this.session.total;
+    const { total, held } = this.session;
     if (!s || s.planId == null || total === 0 || this.engine.mode === 'drag') return;
-    this.base -= total;
+    const t = Date.now();
+    this.owed = { seconds: this.owedAt(t) + held / 1000, at: t };
+    this.base += held / 1000 - total;
     this.shown.value -= total;
     this.engine.rewind(total);
     this.owner = null;
     this.part = null;
     this.session.total = 0;
+    this.session.held = 0;
     this.session.undone = true;
-    this.session.lastAt = Date.now();
+    this.session.lastAt = t;
     const planId = s.planId;
-    void this.run(() => this.api.addCorrection(planId, -total, false));
+    void this.run(() => this.api.addCorrection(planId, -total, -held));
     this.wake();
   }
 
@@ -487,6 +509,7 @@ export class DialController {
     const linger = session.total === 0 ? 1200 : SESSION_MS;
     if (engine.mode === 'idle' && t - session.lastAt > linger) {
       session.total = 0;
+      session.held = 0;
       session.touched = false;
       session.undone = false;
     }

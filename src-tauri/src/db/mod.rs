@@ -13,6 +13,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_init.sql"),
     include_str!("migrations/0002_corrections.sql"),
     include_str!("migrations/0003_session_heartbeat.sql"),
+    include_str!("migrations/0004_session_held.sql"),
 ];
 
 /// 应用唯一的数据库连接。命令之间通过互斥锁串行访问。
@@ -90,6 +91,32 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
         assert_eq!(version, MIGRATIONS.len() as i64);
+    }
+
+    #[test]
+    /// 加「按住了多久」之前的记录，升级后按没按住过算
+    fn old_sessions_have_no_held_time() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..3] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.execute_batch(
+            "INSERT INTO plans (name, total_minutes, start_date, end_date, study_weekdays, created_at, updated_at)
+             VALUES ('AE', 600, '2026-01-01', '2026-01-31', 127, 0, 0);
+             INSERT INTO sessions (plan_id, start_at, end_at, source, created_at, updated_at)
+             VALUES (1, 10, 20, 'timer', 0, 0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let row: (i64, i64, i64) = conn
+            .query_row(
+                "SELECT start_at, end_at, held_ms FROM sessions",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (10, 20, 0));
     }
 
     #[test]

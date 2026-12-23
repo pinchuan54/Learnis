@@ -130,7 +130,7 @@ pub fn list_summaries(
 ) -> AppResult<Vec<PlanSummary>> {
     let plans = list(conn, include_archived)?;
     let mut stmt = conn.prepare(
-        "SELECT plan_id, SUM(MAX(COALESCE(end_at, ?1) - start_at, 0)) FROM sessions GROUP BY plan_id",
+        "SELECT plan_id, SUM(MAX(COALESCE(end_at, ?1) - start_at - held_ms, 0)) FROM sessions GROUP BY plan_id",
     )?;
     let studied: HashMap<i64, i64> = stmt
         .query_map([ctx.now_ms], |row| Ok((row.get(0)?, row.get(1)?)))?

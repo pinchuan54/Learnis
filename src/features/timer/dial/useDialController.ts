@@ -15,8 +15,7 @@ export function useDialController(state: DialServerState): DialController {
   const [controller] = useState(
     () =>
       new DialController({
-        stopTimer: () => api.stopTimer(),
-        addCorrection: (planId, seconds, resume) => api.addCorrection(planId, seconds, resume),
+        addCorrection: (planId, seconds, heldMs) => api.addCorrection(planId, seconds, heldMs),
         // 开始、暂停、调整之后：自己刷新，也通知悬浮窗刷新
         refresh: () => {
           broadcastDataChanged();

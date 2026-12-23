@@ -76,6 +76,25 @@ fn get(conn: &Connection, plan_id: i64, date: NaiveDate) -> AppResult<i64> {
         .unwrap_or(0))
 }
 
+/// 拖着调时间，松手（或撤销）：先记按住了多久，再记调了多少。两步要么都成，要么都不成。
+pub fn adjust(
+    conn: &mut Connection,
+    ctx: &Ctx,
+    plan_id: i64,
+    seconds: i64,
+    held_ms: i64,
+) -> AppResult<()> {
+    let tx = conn.transaction()?;
+    if held_ms != 0 {
+        sessions::hold(&tx, ctx, plan_id, held_ms)?;
+    }
+    if seconds != 0 {
+        add_today(&tx, ctx, plan_id, seconds)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 /// 给计划今天记一笔修正，返回修正后的当天净值。
 ///
 /// 今天合计（学习记录 + 修正）会被限制在 0 到今天已经过去的时长之间：界面上拖到边界会停住，
@@ -168,6 +187,38 @@ mod tests {
         // 加了又减回去：净值为 0 时删除这一行
         assert_eq!(add_today(&conn, &ctx, plan_id, -(30 * 60 - 15)).unwrap(), 0);
         assert!(list_on(&conn, ctx.today).unwrap().is_empty());
+    }
+
+    #[test]
+    fn undo_leaves_no_trace_of_the_drag() {
+        let (mut conn, plan_id) = setup();
+        let ctx = ctx_at("2026-11-17", 9);
+        start(&conn, &ctx, plan_id).unwrap();
+        let at = |seconds: i64| Ctx::new(ctx.now_ms + seconds * 1000, ctx.tz);
+        // 走 60 秒，按住 4 秒拖了 +5 分钟，又按住 2 秒拖了 +20 秒
+        adjust(&mut conn, &at(64), plan_id, 300, 4000).unwrap();
+        adjust(&mut conn, &at(70), plan_id, 20, 2000).unwrap();
+        assert_eq!(studied(&conn, &at(70), plan_id), 64 + 320);
+        // 累计时长和按天统计是一个数
+        let summary = plans::list_summaries(&conn, &at(70), false).unwrap();
+        assert_eq!(summary[0].studied_seconds, 64 + 320);
+
+        adjust(&mut conn, &at(72), plan_id, -320, -6000).unwrap();
+        assert_eq!(studied(&conn, &at(72), plan_id), 72);
+        assert!(list_on(&conn, ctx.today).unwrap().is_empty());
+        let session = sessions::running(&conn).unwrap().unwrap();
+        assert_eq!((session.start_at, session.held_ms), (ctx.now_ms, 0));
+    }
+
+    #[test]
+    fn adjust_saves_both_or_neither() {
+        let (mut conn, plan_id) = setup();
+        let ctx = ctx_at("2026-11-17", 9);
+        start(&conn, &ctx, plan_id).unwrap();
+        conn.execute("UPDATE plans SET archived = 1", []).unwrap();
+        let later = ctx_at("2026-11-17", 10);
+        assert!(adjust(&mut conn, &later, plan_id, 60, 4000).is_err());
+        assert_eq!(sessions::running(&conn).unwrap().unwrap().held_ms, 0);
     }
 
     #[test]

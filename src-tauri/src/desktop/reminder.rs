@@ -78,9 +78,9 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, reminder: CountdownReminder) {
     );
 }
 
-/// 提醒针对的计时已经结束（或换了一次计时）时收起提醒
-pub fn dismiss_stale<R: Runtime>(app: &AppHandle<R>, running_session: Option<i64>) {
-    if clear_pending_if(|reminder| Some(reminder.session_id) != running_session) {
+/// 提醒针对的计时已经结束（或换了一次计时、拖着调过）时收起提醒
+pub fn dismiss_stale<R: Runtime>(app: &AppHandle<R>, same_session: Option<i64>) {
+    if clear_pending_if(|reminder| Some(reminder.session_id) != same_session) {
         let _ = app.emit(COUNTDOWN_REMINDER_EVENT, ());
     }
 }

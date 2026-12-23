@@ -96,6 +96,8 @@ pub struct Session {
     pub start_at: i64,
     /// 为空表示正在计时
     pub end_at: Option<i64>,
+    /// 拖着调时间时按住了多久（毫秒），不算学习
+    pub held_ms: i64,
     pub source: SessionSource,
     pub note: String,
 }
