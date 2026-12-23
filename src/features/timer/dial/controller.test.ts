@@ -135,7 +135,7 @@ describe('DialController 按需调度', () => {
   function flushOneRaf(nowMs?: number) {
     const entries = [...rafQueue.entries()];
     rafQueue.clear();
-    for (const [, cb] of entries) cb(nowMs ?? Date.now());
+    for (const [, cb] of entries) cb(nowMs ?? performance.now());
   }
 
   /** 按 60 帧推进 ms 毫秒，返回途中画的每一帧 */

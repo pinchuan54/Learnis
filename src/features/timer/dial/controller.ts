@@ -41,7 +41,7 @@ export interface DialFrame {
   running: boolean;
   /** 带走秒动画的已保存已学（滚动的数字用） */
   learnedShown: number;
-  /** 只剩走秒在滚时，从现在起每 SAMPLE_MS 毫秒 learnedShown 是多少：交给浏览器播，播完前不再逐帧通知 */
+  /** 只剩走秒在滚时，从现在起每 SAMPLE_MS 毫秒 learnedShown 是多少，到换字为止：交给浏览器播，途中不逐帧通知 */
   ahead?: number[];
   /** 连续的已保存已学（指针用） */
   learnedLive: number;
@@ -72,8 +72,8 @@ export interface DialApi {
 
 /** 一轮调整：停手约 5 秒没再碰就结束 */
 const SESSION_MS = 5000;
-/** 交给浏览器播的，提前这么久醒来，换字、换秒前后那几帧自己画，才接得上 */
-const EARLY_MS = 20;
+/** 交给浏览器播的，播完前这么久醒来，换字前后那几帧自己画，才接得上 */
+const EARLY_MS = 32;
 
 const whole = (seconds: number) => Math.floor(seconds + 1e-6);
 
@@ -154,12 +154,12 @@ export class DialController {
     this.baseAt = s.studiedAt;
     this.running = s.running;
     this.serverDirty = false;
-    if (jump) this.align(Date.now());
+    if (jump) this.shown = this.still(Date.now());
   }
 
-  /** 滚动的数字直接摆到当前整秒 */
-  private align(t: number): void {
-    this.shown = { value: whole(this.learnedAt(t)), vel: 0, at: t };
+  /** 滚动的数字停在 t 这一刻的整秒上 */
+  private still(t: number) {
+    return { value: whole(this.learnedAt(t)), vel: 0, at: t };
   }
 
   /** 本地时钟模型下的今天已学（秒） */
@@ -218,7 +218,7 @@ export class DialController {
     if (this.engine.mode !== 'drag') {
       this.wasRunning = this.running;
       if (this.running) {
-        this.roll(t);
+        this.shown = this.rolled(t);
         this.base = this.learnedAt(t);
         this.baseAt = t;
         this.running = false;
@@ -322,7 +322,7 @@ export class DialController {
       this.cancelScheduled();
       return;
     }
-    this.align(Date.now());
+    this.shown = this.still(Date.now());
     this.wake();
   }
 
@@ -360,22 +360,24 @@ export class DialController {
       clearTimeout(this.wakeTimer);
       this.wakeTimer = null;
     }
-    this.raf = requestAnimationFrame(() => this.runFrame());
+    this.raf = requestAnimationFrame(this.runFrame);
   }
 
-  private runFrame(): void {
+  private runFrame = (at: number): void => {
     this.raf = 0;
     if (!this.started || !this.visible) return;
-    const frame = this.tick(Date.now());
+    // 走秒按这一帧的时刻算，不按脚本跑到这里的时刻：机器忙时后者忽早忽晚，滚起来会抖
+    const late = this.engine.mode === 'idle' ? performance.now() - at : 0;
+    const frame = this.tick(Date.now() - late);
     if (frame) this.schedule(frame);
-  }
+  };
 
   private schedule({ t, mode, learnedLive: live, learnedShown, ahead }: DialFrame): void {
     if (!this.started || !this.visible) return;
     this.cancelScheduled();
     const rolling = learnedShown !== whole(live);
     if (mode !== 'idle' || this.subscriberAnimating || (rolling && !ahead)) {
-      this.raf = requestAnimationFrame(() => this.runFrame());
+      this.raf = requestAnimationFrame(this.runFrame);
       return;
     }
 
@@ -406,13 +408,13 @@ export class DialController {
   tick(t: number): DialFrame | null {
     if (!this.server) return null;
     this.engine.step(t);
-    this.roll(t);
+    this.shown = this.rolled(t);
     if (this.engine.mode === 'idle') {
       this.owner = null;
       this.part = null;
       if (this.serverDirty && this.pending === 0) {
         this.applyServer(false);
-        this.roll(t);
+        this.shown = this.rolled(t);
       }
     }
 
@@ -441,38 +443,34 @@ export class DialController {
     return frame;
   }
 
-  /** 走秒：滚动的数字用弹簧追着已保存的整秒，起步和停下都是柔和的。滚到哪只看时间，和多久画一帧无关 */
-  private roll(t: number): void {
+  /** 走秒：滚动的数字用弹簧追着已保存的整秒，起步和停下都是柔和的。到 t 这一刻滚到哪，和多久画一帧无关 */
+  private rolled(t: number) {
     const omega = tickOmega(this.engine.preset);
-    if (!this.rolling || !Number.isFinite(omega)) return this.align(t);
+    if (!this.rolling || !Number.isFinite(omega)) return this.still(t);
     const { value, vel, at } = this.shown;
     const live = this.learnedAt(t);
     const target = whole(live);
     const dt = Math.max(0, t - at) / 1000;
-    // 这一段里跨过了整秒：跨过之前追的是上一个整秒
+    // 途中跨过了整秒：跨过之前追的是上一个整秒
     const crossed = whole(this.learnedAt(at)) < target;
     const since = crossed ? Math.min(dt, Math.max(0, live - target)) : dt;
     const [y, u] = springStep(value - target + 1, vel, omega, dt - since);
     const [x, v] = springStep(y - 1, u, omega, since);
-    if (Math.abs(x) < 1e-4 && Math.abs(v) < 1e-3) this.align(t);
-    else this.shown = { value: target + x, vel: v, at: t };
+    if (Math.abs(x) < 1e-4 && Math.abs(v) < 1e-3) return this.still(t);
+    return { value: target + x, vel: v, at: t };
   }
 
-  /** 只剩走秒在滚时，算出接下来滚到哪，到下一个整秒或下一次换字为止；太短的不给，照常一帧一帧画 */
+  /** 只剩走秒在滚时，算出接下来一秒滚到哪，到下一次换字为止；太短的不给，照常一帧一帧画 */
   private foresee(t: number): number[] | undefined {
-    const { value, vel } = this.shown;
-    const live = this.learnedAt(t);
-    const target = whole(live);
-    if (this.engine.mode !== 'idle' || value === target) return undefined;
-    const omega = tickOmega(this.engine.preset);
-    const until = this.running ? (target + 1 - live) * 1000 : 1000;
+    const { value } = this.shown;
+    if (this.engine.mode !== 'idle' || value === whole(this.learnedAt(t))) return undefined;
     const ahead = [value];
-    while (ahead.length * SAMPLE_MS <= until) {
-      const [x] = springStep(value - target, vel, omega, (ahead.length * SAMPLE_MS) / 1000);
-      if (Math.floor(target + x) !== Math.floor(value)) break;
-      ahead.push(target + x);
+    for (let ms = SAMPLE_MS; ms <= 1000; ms += SAMPLE_MS) {
+      const next = this.rolled(t + ms).value;
+      if (Math.floor(next) !== Math.floor(value)) break;
+      ahead.push(next);
     }
-    return ahead.length * SAMPLE_MS > 4 * EARLY_MS ? ahead : undefined;
+    return ahead.length * SAMPLE_MS > 2 * EARLY_MS ? ahead : undefined;
   }
 
   private badge(t: number): BadgeState {
