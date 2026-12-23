@@ -202,7 +202,7 @@ impl FloatWindow {
             }
         }
         if self.now() >= self.checked + TOPMOST {
-            topmost::keep(self.glass);
+            topmost::keep(&[self.glass, self.touch]);
             self.checked = self.now();
         }
         EVENTS.take()
@@ -304,6 +304,7 @@ impl FloatWindow {
 
     /// 鼠标停在上面时的样子
     pub fn cursor(&mut self, cursor: Cursor) {
+        // SAFETY：只取系统自带的光标，不用释放
         let system = |name| unsafe { LoadCursorW(None, name) }.ok();
         let shape = match cursor {
             Cursor::Arrow => system(IDC_ARROW),
