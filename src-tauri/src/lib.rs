@@ -40,9 +40,9 @@ pub fn run() {
             desktop::main_window::show(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        // 检查更新、开机自启都只由后端命令调用，前端不直接使用插件，所以不需要额外权限
+        // 检查更新只由后端命令调用，前端不直接使用插件，所以不需要额外权限
+        // 开机自启也是这样，它的登记名要看应用标识，在 `desktop::setup` 里注册
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(desktop::startup::plugin())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 applog::write(&format!("窗口 {} 已销毁", window.label()));

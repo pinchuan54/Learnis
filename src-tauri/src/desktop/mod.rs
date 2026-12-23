@@ -25,6 +25,7 @@ pub const TIMER_CHANGED_EVENT: &str = "timer-changed";
 pub const DATA_CHANGED_EVENT: &str = "data-changed";
 
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    app.plugin(startup::plugin(app))?;
     float::setup(app);
     startup::show_main_window_on_launch(app);
     startup::refresh_autostart(app);
