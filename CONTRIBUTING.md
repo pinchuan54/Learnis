@@ -90,6 +90,7 @@ public/              静态文件（渲染前应用外观的脚本）
 prototypes/          交互原型（独立网页，不参与构建）：timer-drag 是计时器拖动调时间的手感原型
 scripts/             发版脚本（生成自动更新用的 latest.json、打本地测试包）、样式检查
   ui-check/          界面截图对比（npm run check:ui）
+.github/images/      README 的界面图（浅色、深色各一份，用假数据截的）
 src-tauri/src/       桌面端（Rust）
   db/                SQLite 连接与表结构迁移
   domain/            业务逻辑：计划分配、计时、调整、待办、设置、概览统计
