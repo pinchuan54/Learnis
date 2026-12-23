@@ -78,14 +78,16 @@ export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps
       const accent = over ? colors.overtime : colors.accent;
       const reading = readingOf(display, targetSeconds, learned, running, () => accent);
       const held = frame.mode !== 'idle' || turning !== null;
-      const ahead = (!turning && frame.ahead) || [frame.learnedShown];
-      const track = ahead.map((learnedShown) => placeOf({ ...frame, learnedShown }).reels);
+      const { ahead = [frame.learnedShown] } = frame;
+      const track = turning
+        ? [place]
+        : ahead.map((learnedShown) => placeOf({ ...frame, learnedShown }));
       player.update(
         reading,
         { ...options, grab: owner === name ? (part ?? '') : '' },
         {
           ...(held && { turns: place.turns }),
-          ...(rolls && { digits: rolling(turning ? [place.reels] : track) }),
+          ...(rolls && { digits: rolling(track.map(({ reels }) => reels)) }),
         },
       );
 

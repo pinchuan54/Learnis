@@ -31,7 +31,7 @@ function pose(part: ChangePart, p: number, mirror: 1 | -1, full = '100%'): Keyfr
 
 const COVER = 'position:absolute;inset:0;';
 
-/** 在 host 里把旧画面、新画面按 change.parts 摆好，都先藏着；rest 是原来那一层，也藏起来 */
+/** 在 host 里给 change.parts 各摆一层旧画面或新画面，都先藏着；rest 是原来那一层，也藏起来 */
 function stand(
   host: HTMLElement,
   rest: HTMLElement,
@@ -42,7 +42,7 @@ function stand(
   host.querySelector(':scope > .stage')?.remove();
   const stage = div(COVER + (change.perspective ? `perspective:${change.perspective}px` : ''));
   stage.className = 'stage';
-  const layers = change.parts.map((part) => {
+  for (const part of change.parts) {
     const image = picture(part.show);
     let el = div(COVER, image);
     if (part.half) {
@@ -56,15 +56,14 @@ function stand(
     }
     el.style.visibility = 'hidden';
     stage.append(el);
-    return el;
-  });
+  }
   host.append(stage);
   rest.style.visibility = 'hidden';
   if (change.fade) {
     const [a, b] = [change.fade * 100, 100 - change.fade * 100];
     host.style.maskImage = `linear-gradient(to bottom, transparent 0, #000 ${a}%, #000 ${b}%, transparent 100%)`;
   }
-  return layers;
+  return stage;
 }
 
 /**
@@ -78,12 +77,12 @@ export function play(
   picture: (which: 'old' | 'new') => HTMLElement,
   dir: 1 | -1,
 ) {
-  const played = stand(host, rest, change, picture, dir).map((el, i) => {
-    const part = change.parts[i];
+  const stage = stand(host, rest, change, picture, dir);
+  const played = change.parts.map((part, i) => {
     const [from, to] = part.time;
     const frames = [0, 1].map((p) => ({ visibility: 'visible', ...pose(part, p, dir) }));
     const [delay, duration] = [from * 1000, (to - from) * 1000];
-    return el.animate(frames, { delay, duration, easing: curve(part.ease) });
+    return stage.children[i].animate(frames, { delay, duration, easing: curve(part.ease) });
   });
   const last = played.reduce((a, b) =>
     (b.effect!.getComputedTiming().endTime as number) >
@@ -92,7 +91,9 @@ export function play(
       : a,
   );
   last.onfinish = () => {
-    host.querySelector(':scope > .stage')?.remove();
+    // 没播完又换了一次的，由后来的那次收尾
+    if (!stage.isConnected) return;
+    stage.remove();
     host.style.maskImage = '';
     if (change.rest !== false) rest.style.visibility = '';
   };
@@ -105,12 +106,12 @@ const GROW = { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
 export type Rolling = [now: string, next: string, at: number[]];
 export const SAMPLE_MS = 16;
 
-/** 一格：停着时的字；由软件掌着时，正滚的是哪两个字、旧画面和新画面的各层、它们的动画 */
+/** 一格：停着时的字；由软件掌着时，正滚的是哪两个字、摆着它们的 stage、各层的动画 */
 interface Slot {
   el: HTMLElement;
   char: string;
   pair: string;
-  layers: HTMLElement[];
+  stage?: HTMLElement;
   runs: Animation[];
 }
 
@@ -151,7 +152,7 @@ export class Chars {
     while (slots.length < count) {
       const el = div(`position:relative;overflow:hidden;height:${this.line}em`);
       this.el.prepend(el);
-      slots.unshift({ el, char: '', pair: '', layers: [], runs: [] });
+      slots.unshift({ el, char: '', pair: '', runs: [] });
     }
   }
 
@@ -159,7 +160,7 @@ export class Chars {
     const rest = this.glyph(char);
     slot.el.replaceChildren(rest);
     slot.el.style.maskImage = '';
-    Object.assign(slot, { char, pair, layers: [], runs: [] });
+    Object.assign(slot, { char, pair, stage: undefined, runs: [] });
     return rest;
   }
 
@@ -186,28 +187,29 @@ export class Chars {
       if (slot.char !== now || slot.pair !== pair) {
         const rest = this.put(slot, now, pair);
         const glyph = (which: 'old' | 'new') => this.glyph(which === 'old' ? now : next);
-        if (pair) slot.layers = stand(slot.el, rest, this.change, glyph, 1);
+        if (pair) slot.stage = stand(slot.el, rest, this.change, glyph, 1);
       }
-      this.roll(slot, at);
+      if (slot.stage) slot.runs = this.roll(slot.stage, slot.runs, at);
     }
   }
 
-  /** 把一格的各层摆到第一个位置；还有后面的就由浏览器接着播，播完停在最后 */
-  private roll(slot: Slot, at: number[]) {
+  /** 把 stage 的各层摆到第一个位置；还有后面的就由浏览器接着播，播完停在最后。was 是原来的动画 */
+  private roll(stage: HTMLElement, was: Animation[], at: number[]) {
     const { parts } = this.change;
     const end = Math.max(...parts.map((part) => part.time[1]));
-    for (const run of slot.runs) run.cancel();
-    slot.runs = slot.layers.map((el, i) => {
-      const [from, to] = parts[i].time;
+    for (const run of was) run.cancel();
+    return parts.map((part, i) => {
+      const [from, to] = part.time;
       const look = (p: number) => {
         const mine = Math.min(1, Math.max(0, (p * end - from) / (to - from)));
-        const style = pose(parts[i], mine, 1, `${this.line}em`);
+        const style = pose(part, mine, 1, `${this.line}em`);
         // 一直看得见的不写 visibility：带上它，浏览器就不肯放到合成线程去播
         if (from === 0 && to === end) return style;
         const seen = p * end >= from && (p * end < to || to === end);
         return { ...style, visibility: seen ? 'visible' : 'hidden' };
       };
-      el.style.visibility = 'visible';
+      const el = stage.children[i] as HTMLElement;
+      el.style.visibility = '';
       const run = el.animate([...at, at.at(-1)!].map(look), {
         duration: at.length * SAMPLE_MS,
         fill: 'forwards',
