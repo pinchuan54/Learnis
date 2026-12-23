@@ -103,6 +103,12 @@ impl Reading {
     ) -> Self {
         let whole = learned.floor() as i64;
         let shown = readout(display, target, whole);
+        // 倒计时减到 0 的那一秒，数字还是 0，实际已经开始多学
+        let heading = if shown.count_down && whole < target {
+            -1
+        } else {
+            1
+        };
         let line = timeline(whole, target, shown.count_down);
         let color = |level: u8| match level {
             0 => colors::plan(plan_color, dark),
@@ -129,7 +135,8 @@ impl Reading {
                 sign: sign.into(),
             },
             studied: learned,
-            seconds: shown.seconds as f64 + f64::from(shown.dir) * learned.fract(),
+            seconds: shown.seconds as f64 + f64::from(heading) * learned.fract(),
+            heading,
             dir: shown.dir,
             progress: stepped(line.at),
             state: Flags {
@@ -305,5 +312,20 @@ mod tests {
         assert_eq!(down.texts.clock, "0:50");
         close(down.seconds, 49.75);
         close(reading(10.25, 60, TimerDisplay::CountUp).seconds, 10.25);
+    }
+
+    /// 指针在 0 掉头，不会先倒过 0 再跳回来；0 是减下来的，这一下数字照样往回滚
+    #[test]
+    fn hands_turn_around_exactly_at_the_target() {
+        for learned in [58.5, 59.75, 60.0, 60.25, 61.5] {
+            let now = reading(learned, 60, TimerDisplay::CountDown);
+            let heading = if learned < 60.0 { -1 } else { 1 };
+            assert_eq!(
+                (now.seconds, now.heading),
+                ((60.0 - learned).abs(), heading)
+            );
+        }
+        let zero = reading(60.0, 60, TimerDisplay::CountDown);
+        assert_eq!((zero.texts.clock.as_str(), zero.dir), ("0:00", -1));
     }
 }

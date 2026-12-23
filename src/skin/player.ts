@@ -46,10 +46,11 @@ export interface Size {
   radius: number;
 }
 
-/** 一圈一圈走的动画；phase 是现在该走到这一圈的几成 */
+/** 一圈一圈走的动画；flow 是它跟着哪口钟，phase 是现在该走到这一圈的几成 */
 interface Loop {
   key: string;
   run: Animation;
+  flow: Flow;
   phase: () => number;
 }
 
@@ -59,7 +60,9 @@ interface Stage {
   setup: Setup;
   reading: Reading;
   held: Held;
+  /** 慢慢起停的钟，和跟数字分秒不差的钟（每秒一下的用它） */
   flow: Flow;
+  beat: Flow;
   /** null 就不开循环动画，摆到该在的位置 */
   loops: Set<Loop> | null;
   /** 跟着读数一格一格走的，状态没变时只重写这几处 */
@@ -80,6 +83,7 @@ export class Player {
   private root?: Item;
   private drawn = '';
   private frame = 0;
+  private asleep = false;
 
   constructor(mount: HTMLElement, skin: Skin, setup: Setup) {
     [this.mount, this.setup] = [mount, setup];
@@ -90,6 +94,7 @@ export class Player {
       setup,
       held: {},
       flow: new Flow(),
+      beat: new Flow(),
       loops: setup.calm ? null : new Set(),
       steps: [],
       shown: new Set(),
@@ -105,14 +110,16 @@ export class Player {
   /** 新的读数：每走一秒、开始、暂停、改了已学时给一次，拖动时每帧一次。more 是顺便要改的状态，见 set */
   update(reading: Reading, more: State = {}, held: Held = {}) {
     const { stage, state, tree, setup } = this;
-    const { flow, shown } = stage;
+    const { flow, beat, shown } = stage;
     const { running } = reading.state;
     const [now, first, toggled] = [clock(), !this.root, running !== state.running];
     const released = Boolean(stage.held.turns) && !held.turns;
+    const off = (clock: Flow) => Math.abs(reading.studied - clock.seconds(now));
+    const struck = first || released || toggled || off(beat) > 0.05;
+    if (struck) beat.jump(reading.studied, running, now);
     // 改了已学、跨天才重新对表；正常走秒、开始、暂停都不打断
-    const off = Math.abs(reading.studied - flow.seconds(now));
-    const jumped = released || (setup.exact ? toggled || off > 0.05 : off > 2);
-    if (first || jumped) flow.jump(reading.studied, running, now);
+    const jumped = setup.exact ? struck : first || released || off(flow) > 2;
+    if (jumped) flow.jump(reading.studied, running, now);
     else if (toggled) flow.run(running, now);
     Object.assign(stage, { reading, held });
     Object.assign(state, model.facts(reading), more);
@@ -120,17 +127,25 @@ export class Player {
       this.root = new Item(stage, tree, { root: true });
       this.mount.append(this.root.el);
     }
-    const { texts, colors } = reading;
+    const { texts, colors, heading } = reading;
     const drawn = JSON.stringify([
       [...shown].map((show) => texts[show]),
-      [state, colors, setup, Object.keys(held)],
+      [state, colors, setup, heading, Object.keys(held)],
     ]);
     if (drawn === this.drawn) for (const step of stage.steps) step();
     else this.apply(first);
     this.drawn = drawn;
     if (first) return;
-    if (jumped) for (const loop of stage.loops ?? []) rewind(loop);
-    if (jumped || toggled) this.drive();
+    for (const loop of stage.loops ?? []) if (loop.flow === beat ? struck : jumped) rewind(loop);
+    if (struck || jumped) this.drive();
+  }
+
+  /** 窗口看不见时循环动画先停着，不白占显卡；再看见时接上现在的时刻 */
+  sleep(on: boolean) {
+    if (this.asleep === on) return;
+    this.asleep = on;
+    if (!on) for (const loop of this.stage.loops ?? []) rewind(loop);
+    this.drive();
   }
 
   /** 鼠标停上来（open）、按住（pressed）、正在拖哪个（grab）、皮肤的选项 */
@@ -146,16 +161,18 @@ export class Player {
 
   /** 循环动画的快慢跟着钟走：慢慢停下、慢慢动起来的途中每一帧调一次 */
   private drive = () => {
-    const { flow, loops } = this.stage;
-    if (!loops) return;
+    const { stage, asleep } = this;
+    if (!stage.loops) return;
     cancelAnimationFrame(this.frame);
-    const rate = flow.rate(clock());
-    for (const { run } of loops) {
+    const now = clock();
+    for (const { run, flow } of stage.loops) {
+      const rate = asleep ? 0 : flow.rate(now);
       run.playbackRate = rate;
       if (rate) run.play();
       else run.pause();
     }
-    if (rate !== Number(this.state.running)) this.frame = requestAnimationFrame(this.drive);
+    const steady = stage.flow.rate(now) === Number(this.state.running);
+    if (!steady && !asleep) this.frame = requestAnimationFrame(this.drive);
   };
 
   /** 排好以后多大。给了 state 就是「要是这样」会多大，展开时变宽多少就是各量一次相减 */
@@ -559,10 +576,10 @@ class Item {
     return `url(#${this.gradient})`;
   }
 
-  /** 会动的值现在是多少；一直转的取它起步时的样子 */
+  /** 会动的值现在是多少；隔几秒来一遍的取它收住时的样子 */
   private still(value: Value): Num {
     if (typeof value !== 'object') return value;
-    if ('every' in value) return model.keyframes(value)[0][1];
+    if ('every' in value) return model.keyframes(value).at(-1)![1];
     const { held, reading } = this.stage;
     const { by } = value;
     const turn = by === 'progress' ? reading.progress : held.turns?.[by];
@@ -579,7 +596,7 @@ class Item {
     render: (values: Num[]) => Styles,
   ) {
     const { stage } = this;
-    const { reading, flow, loops, held } = stage;
+    const { reading, loops, held } = stage;
     const here = () => render(values.map((value) => this.still(value)));
     const running = this.loops.get(key);
     const stop = () => {
@@ -601,7 +618,7 @@ class Item {
       return;
     }
     const every = 'every' in looping ? looping.every : 60;
-    const back = !('every' in looping) && reading.dir < 0;
+    const back = !('every' in looping) && reading.heading < 0;
     const frames = model.keyframes(looping).map(([offset, v]) => ({
       offset,
       easing: curve('ease' in looping ? looping.ease : 'linear'),
@@ -613,11 +630,13 @@ class Item {
     stop();
     // 停着时写在别的属性上的要清掉，不然和动画叠在一起
     for (const name of Object.keys(here())) target.style[name as 'rotate'] = '';
+    // 每秒一下的和数字同时换秒；周期带小数的对不上整秒，从出现这一刻算起
+    const flow = every === 1 ? stage.beat : stage.flow;
+    const since = every % 1 ? flow.seconds(clock()) : 0;
     const phase = () => {
-      const { reading } = stage;
+      const { seconds, heading, studied } = stage.reading;
       const ahead = flow.seconds(clock());
-      const at =
-        'every' in looping ? ahead : reading.seconds + reading.dir * (ahead - reading.studied);
+      const at = 'every' in looping ? ahead - since : seconds + heading * (ahead - studied);
       return back ? 1 - model.fraction(at / every) : model.fraction(at / every);
     };
     const run = target.animate(frames, {
@@ -628,7 +647,7 @@ class Item {
     });
     run.playbackRate = flow.rate(clock());
     if (!run.playbackRate) run.pause();
-    const loop = { key: id, run, phase };
+    const loop = { key: id, run, flow, phase };
     loops.add(loop);
     this.loops.set(key, loop);
   }

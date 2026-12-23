@@ -137,9 +137,10 @@ impl Phase {
         again.then(|| self.show()).flatten()
     }
 
-    /// 每秒一次
-    fn tick(&mut self) -> Option<Act> {
+    /// 每秒一次。`built` 是窗口建好了没有：开机时很忙，建得慢不算页面没动静
+    fn tick(&mut self, built: bool) -> Option<Act> {
         match self {
+            _ if !built => None,
             Self::Opening(waited) => {
                 *waited += 1;
                 (*waited >= PATIENCE).then(|| self.painted()).flatten()
@@ -203,7 +204,8 @@ pub fn answered<R: Runtime>(app: &AppHandle<R>, page: Option<Page>) {
 
 /// 监视线程每秒调用一次：再问问页面忙完没有，等太久就不等了
 pub fn tick<R: Runtime>(app: &AppHandle<R>) {
-    let act = state().phase.tick();
+    let built = app.get_webview_window(LABEL).is_some();
+    let act = state().phase.tick(built);
     perform(app, act);
 }
 
@@ -340,7 +342,7 @@ mod tests {
         phase.leave();
         for _ in 0..PATIENCE * 3 {
             assert_eq!(phase.answered(true), None);
-            assert_eq!(phase.tick(), Some(Act::Ask));
+            assert_eq!(phase.tick(true), Some(Act::Ask));
         }
         assert_eq!(phase.answered(false), Some(Act::Destroy));
     }
@@ -349,12 +351,14 @@ mod tests {
     fn a_silent_page_is_not_waited_for() {
         let mut phase = Phase::Open;
         phase.leave();
-        let acts: Vec<_> = (0..PATIENCE).filter_map(|_| phase.tick()).collect();
+        let acts: Vec<_> = (0..PATIENCE).filter_map(|_| phase.tick(true)).collect();
         assert_eq!(acts.last(), Some(&Act::Destroy));
         phase.destroyed();
 
         phase.show();
-        let acts: Vec<_> = (0..PATIENCE).filter_map(|_| phase.tick()).collect();
+        // 窗口还没建好，这几秒不算
+        assert!((0..PATIENCE * 3).all(|_| phase.tick(false).is_none()));
+        let acts: Vec<_> = (0..PATIENCE).filter_map(|_| phase.tick(true)).collect();
         assert_eq!(acts, [Act::Show]);
         // 之后才画好：已经显示了，不再提到最前
         assert_eq!(phase.painted(), None);

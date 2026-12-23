@@ -289,10 +289,11 @@ impl<R: Runtime> Runner<R> {
                     window: Point { x, y },
                 });
             }
-            FloatEvent::Up(at) => self.release(at, now),
+            FloatEvent::Up(at) => self.release(Some(self.part(at)), at, now),
+            // 鼠标被别的程序抢走，不算点击
             FloatEvent::Lost => {
                 if let Some(at) = self.mouse.at {
-                    self.release(at, now);
+                    self.release(None, at, now);
                 }
             }
             FloatEvent::Menu => self.leave_to(|app| {
@@ -321,21 +322,21 @@ impl<R: Runtime> Runner<R> {
         }
     }
 
-    fn release(&mut self, at: [f32; 2], now: f64) {
+    /// `part` 是在哪里松的手
+    fn release(&mut self, part: Option<Part>, at: [f32; 2], now: f64) {
         let Some(twice) = self.mouse.press.take() else {
             return;
         };
-        let part = self.part(at);
         let dragged = self
             .scene
             .as_ref()
             .is_some_and(|scene| scene.view.pose.held.is_some());
         self.set("pressed", false, now);
-        self.with_cursor(|cursor| Signal::Release(part, cursor));
+        self.with_cursor(|cursor| Signal::Release(part.unwrap_or(Part::Body), cursor));
         if !self.touches(at) {
             self.leave(now);
         }
-        if twice && !dragged && part == Part::Body {
+        if twice && !dragged && part == Some(Part::Body) {
             self.leave_to(main_window::show);
         }
     }
@@ -439,8 +440,13 @@ impl<R: Runtime> Runner<R> {
         } else {
             (1.0, WAKE)
         };
-        glide(&mut self.fade, vec![fade], by, self.calm, now);
         let (appear, rect) = (self.appear.at(now)[0], scene.body.rect);
+        if appear > 0.0 {
+            glide(&mut self.fade, vec![fade], by, self.calm, now);
+        } else {
+            // 还没露面：一出现就是该有的深浅
+            self.fade = Track::still(vec![fade]);
+        }
         let glance = Glance {
             opacity: self.fade.at(now)[0] * appear.min(1.0),
             scale: 0.6 + 0.4 * appear,

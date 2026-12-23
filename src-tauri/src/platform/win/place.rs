@@ -3,8 +3,8 @@
 use tauri::{Runtime, WebviewWindow};
 use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowPlacement, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SetWindowPlacement,
-    WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+    GetWindowPlacement, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNORMAL,
+    SetWindowPlacement, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
 };
 
 /// 没最大化时在哪、多大，以及现在是不是最大化（最小化着的话，还原后是不是）
@@ -19,11 +19,27 @@ pub fn place_of<R: Runtime>(window: &WebviewWindow<R>) -> Option<Place> {
     // SAFETY：只读取还在的窗口，指针指向本函数栈上的局部变量
     unsafe { GetWindowPlacement(window.hwnd().ok()?, &mut placement) }.ok()?;
     let show = placement.showCmd;
+    // 贴靠成半屏时，系统记的是贴靠之前的位置，要用现在的
+    let now = (show == SW_SHOWNORMAL.0 as u32).then(|| here(window));
     Some(Place {
-        normal: placement.rcNormalPosition,
+        normal: now.flatten().unwrap_or(placement.rcNormalPosition),
         maximized: show == SW_SHOWMAXIMIZED.0 as u32
             || show == SW_SHOWMINIMIZED.0 as u32
                 && placement.flags.contains(WPF_RESTORETOMAXIMIZED),
+    })
+}
+
+/// 窗口现在的位置，换算成 `WINDOWPLACEMENT` 用的坐标：从那块屏幕除掉任务栏以后的左上角算起
+fn here<R: Runtime>(window: &WebviewWindow<R>) -> Option<RECT> {
+    let (at, size) = (window.outer_position().ok()?, window.outer_size().ok()?);
+    let screen = window.current_monitor().ok()??;
+    let (whole, work) = (screen.position(), screen.work_area().position);
+    let (left, top) = (at.x - (work.x - whole.x), at.y - (work.y - whole.y));
+    Some(RECT {
+        left,
+        top,
+        right: left + size.width as i32,
+        bottom: top + size.height as i32,
     })
 }
 

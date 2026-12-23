@@ -125,7 +125,8 @@ impl View {
     pub fn looks_like(&self, other: &Self) -> bool {
         let (a, b) = (&self.reading, &other.reading);
         (&self.look, self.pose) == (&other.look, other.pose)
-            && (&a.texts, a.dir, a.progress) == (&b.texts, b.dir, b.progress)
+            && (&a.texts, a.heading, a.dir) == (&b.texts, b.heading, b.dir)
+            && a.progress == b.progress
             && (&a.state, &a.colors) == (&b.state, &b.colors)
     }
 }

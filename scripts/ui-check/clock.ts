@@ -62,7 +62,10 @@ const endOf = (animation: Animation) => Number(animation.effect?.getComputedTimi
 /** 把所有动画、过渡按在假时钟的位置上，到头的收尾，返回新开始和收尾的个数 */
 function syncAnimations() {
   let changes = 0;
-  for (const animation of document.getAnimations()) {
+  const all = document.getAnimations();
+  // 元素拿掉了，上面的动画永远播不完，不能再等它
+  for (const animation of started.keys()) if (!all.includes(animation)) started.delete(animation);
+  for (const animation of all) {
     // 产品自己按着不放的（悬浮窗的出现动画等窗口显示）还没开始，不算
     if (animation.playState === 'running' && !started.has(animation)) {
       started.set(animation, now);

@@ -9,7 +9,7 @@ use super::Face;
 use super::format::{Cap, Change, Half, Num, Paint, Prop, Repeat, Side, Stop, Tap, Way};
 use super::look::{Rgba, fade};
 use super::motion::{Curve, Motion, What};
-use super::node::{Cx, Node, Rect, motion, path_numbers};
+use super::node::{Cx, Node, Rect, path_numbers};
 
 /// 平移、缩放、旋转：`x' = a*x + c*y + e`，`y' = b*x + d*y + f`
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -483,19 +483,18 @@ impl Pen<'_> {
 
         let scale = place.m.scale();
         let mut motions = Vec::new();
-        let mut take =
-            |prop, what, rest: f32, px: &dyn Fn(Num) -> f32, unit: f32| match node.looping(prop) {
-                Some(value) if !cx.calm => {
-                    motions.push(motion(value, what, cx, &|v| px(v) * unit));
-                    rest
-                }
-                _ => node.get(prop, cx.now).map_or(rest, |v| {
-                    px(Num {
-                        px: v[0],
-                        part: v[1],
-                    })
-                }),
-            };
+        let mut take = |prop, what, rest: f32, px: &dyn Fn(Num) -> f32, unit: f32| {
+            if let Some(motion) = node.motion(prop, what, cx, &|v| px(v) * unit) {
+                motions.push(motion);
+                return rest;
+            }
+            node.get(prop, cx.now).map_or(rest, |v| {
+                px(Num {
+                    px: v[0],
+                    part: v[1],
+                })
+            })
+        };
         let plain = |v: Num| v.px;
         let x = take(
             Prop::X,
@@ -514,10 +513,8 @@ impl Pen<'_> {
         let size = take(Prop::Scale, What::Scale, 1.0, &plain, 1.0);
         let wide = take(Prop::ScaleX, What::ScaleX, 1.0, &plain, 1.0);
         let turn = take(Prop::Rotate, What::Rotate, 0.0, &plain, 1.0) + node.turned;
+        // 全透明的不画（见 `Group::put`），但照样能点
         let opacity = take(Prop::Opacity, What::Opacity, 1.0, &plain, 1.0);
-        if opacity <= 0.0 {
-            return;
-        }
         // 放大、转动的，左上角先对齐到整像素，和浏览器一样
         let turning = motions
             .iter()

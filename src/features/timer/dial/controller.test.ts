@@ -5,6 +5,15 @@ import { springStep } from '../feel/spring';
 import { DialController, type DialFrame, type DialServerState } from './controller';
 
 const FRAME = 1000 / 120;
+const server: DialServerState = {
+  planId: 7,
+  targetSeconds: 7500,
+  display: 'countUp',
+  running: true,
+  studiedSeconds: 3180,
+  studiedAt: 0,
+  dayStartMs: -15 * 3600 * 1000,
+};
 
 function setup(overrides: Partial<DialServerState> = {}, preset: FeelPreset = DAMPED_WHEEL) {
   const calls: string[] = [];
@@ -20,16 +29,7 @@ function setup(overrides: Partial<DialServerState> = {}, preset: FeelPreset = DA
     },
     preset,
   );
-  controller.setServer({
-    planId: 7,
-    targetSeconds: 7500,
-    display: 'countUp',
-    running: true,
-    studiedSeconds: 3180,
-    studiedAt: 0,
-    dayStartMs: -15 * 3600 * 1000,
-    ...overrides,
-  });
+  controller.setServer({ ...server, ...overrides });
   return { controller, calls };
 }
 
@@ -322,6 +322,43 @@ describe('DialController 按需调度', () => {
     flushOneRaf();
     expect(seen.at(-1)).toBe(3700);
     controller.stop();
+  });
+
+  it('窗口隐藏时给最后一帧，画面自己在走的也停下；看不见时不再给', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    mockRaf();
+    const { controller } = setup({ running: true, studiedAt: 1000 });
+    const seen: boolean[] = [];
+    controller.subscribe(({ visible }) => {
+      seen.push(visible);
+    });
+    controller.start();
+    flushOneRaf();
+    controller.setVisible(false);
+    controller.setServer({ ...server, studiedAt: 2000 });
+    vi.advanceTimersByTime(5000);
+    expect([seen, rafQueue.size]).toEqual([[true, false], 0]);
+    controller.setVisible(true);
+    flushOneRaf();
+    expect(seen).toEqual([true, false, true]);
+    controller.stop();
+  });
+
+  it('按着时窗口被藏起来，当作松手：接着计时，不再算在拖', async () => {
+    const { controller, calls } = setup({ studiedAt: Date.now() });
+    const modes: string[] = [];
+    controller.subscribe(({ mode }) => {
+      modes.push(mode);
+    });
+    controller.grab('digital', 'minute', 60, Date.now());
+    controller.tick(Date.now());
+    controller.setVisible(false);
+    expect(modes[0]).toBe('drag');
+    expect(modes.at(-1)).not.toBe('drag');
+    await flush();
+    await flush();
+    expect(calls).toEqual(['stop', 'correction 7 0 true', 'refresh']);
   });
 
   it('订阅者返回 true 时继续推进 rAF，返回 false 后停止', () => {

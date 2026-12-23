@@ -74,7 +74,8 @@ export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps
       else turning = null;
 
       const learned = Math.max(0, learnedLive + offset);
-      const { label, over } = readout(display, targetSeconds, learned);
+      // 和数字同一秒换
+      const { label, over } = readout(display, targetSeconds, Math.floor(learned));
       const accent = over ? colors.overtime : colors.accent;
       const reading = readingOf(display, targetSeconds, learned, running, () => accent);
       const held = frame.mode !== 'idle' || turning !== null;
@@ -90,6 +91,7 @@ export function SkinTimer({ name, saved = DEFAULTS, controller }: SkinTimerProps
           ...(rolls && { digits: rolling(track.map(({ reels }) => reels)) }),
         },
       );
+      player.sleep(!frame.visible);
 
       rootRef.current!.classList.toggle(styles.over, over);
       fadeInText(labelRef.current, label + (written && !targetSeconds ? '（今天没有目标）' : ''));

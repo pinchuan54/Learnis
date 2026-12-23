@@ -2,6 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useIsFetching } from '@tanstack/react-query';
 import { type RefObject, useEffect, useRef } from 'react';
 import { api, isWaiting } from '../api/client';
+import { settleLiveLearned } from '../features/timer/liveLearned';
 import { kept } from '../lib/kept';
 import { inTauri } from '../lib/platform';
 
@@ -26,6 +27,7 @@ export function useMainWindow(content: RefObject<HTMLElement | null>) {
       frame = requestAnimationFrame(() => {
         painted.current = true;
         content.current?.scrollTo(0, Number(kept.scroll ?? 0));
+        settleLiveLearned();
         void api.mainWindowReady();
       });
     });

@@ -39,6 +39,8 @@ export function readingOf(
 ): Reading {
   const whole = Math.floor(learned);
   const { seconds, sign, dir, over, display: shown } = readout(display, target, whole);
+  // 倒计时减到 0 的那一秒，数字还是 0，实际已经开始多学
+  const heading = dir < 0 && whole < target ? -1 : 1;
   const { at, drain, under, level } = timeline(whole, target, shown === 'countDown');
   const two = (n: number) => String(n).padStart(2, '0');
   const [h, m] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60)];
@@ -54,7 +56,8 @@ export function readingOf(
       sign,
     },
     studied: learned,
-    seconds: seconds + dir * (learned - whole),
+    seconds: seconds + heading * (learned - whole),
+    heading,
     dir: dir < 0 ? -1 : 1,
     progress: stepped(at),
     state: { running, over, drain, under, level },
