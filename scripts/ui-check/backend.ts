@@ -20,6 +20,7 @@ const SETTINGS: Api.Settings = {
   timerDisplay: 'countDown',
   toggleHotkey: 'Ctrl+Shift+F12',
   closeToTray: true,
+  keepMinutes: 10,
   silentStart: false,
   floatOnStart: false,
   longSessionMinutes: 180,

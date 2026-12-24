@@ -1,9 +1,11 @@
-//! 主窗口的一生：要看时才建，关到托盘就销毁，网页引擎跟着退出，不占内存。
+//! 主窗口的一生：要看时才建，关到托盘先藏着，过一会儿没再打开就销毁，网页引擎跟着退出，不占内存。
 //!
-//! 看上去和只是藏起来过一样：销毁前记下窗口在哪、多大，页面停在哪；再打开时还原，画好了才显示。
-//! 页面正忙（开着面板、在等后端、正按着计时器拖动）就先藏着，忙完再销毁。
+//! 从头建要约半秒，刚关掉又打开的不该等，所以先留着，留多久由设置定（#135）。
 //!
-//! 从头建要约半秒，看得出要打开时（鼠标移到托盘图标上、在悬浮窗上停稳）先建好藏着，点下去就能显示；
+//! 看上去和一直藏着一样：销毁前记下窗口在哪、多大，页面停在哪；再打开时还原，画好了才显示。
+//! 页面正忙（开着面板、在等后端、正按着计时器拖动）就接着藏，忙完再销毁。
+//!
+//! 已经销毁的，看得出要打开时（鼠标移到托盘图标上、点了悬浮窗第一下）先建好藏着，点下去就能显示；
 //! 过一会儿还没打开就销毁（#131）。
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -18,6 +20,8 @@ use tauri::{
 };
 
 use super::{close_to_tray, material};
+use crate::db::Db;
+use crate::domain::settings;
 use crate::platform::{self, Place};
 use crate::{applog, float};
 
@@ -73,10 +77,12 @@ enum Phase {
         painted: bool,
         waited: u8,
     },
-    /// 建了还藏着，等页面画好，等了几秒
+    /// 要打开了还藏着，等页面画好，等了几秒
     Opening(u8),
     Open,
-    /// 藏起来了，等页面答应销毁，等了几秒
+    /// 关掉了先藏着，还留几秒。空是一直留着
+    Kept(Option<i64>),
+    /// 不留了，等页面答应销毁，等了几秒
     Leaving(u8),
     /// 正在销毁；`again` 是销毁完马上再打开
     Closing {
@@ -92,6 +98,8 @@ enum Act {
     Hide,
     /// 画好了先不显示，叫页面停下来
     Rest,
+    /// 叫页面接着画，画好了再显示：藏着时画面停在关掉的那一刻，直接显示会先看到旧的读数
+    Wake,
     Ask,
     Destroy,
     /// 提前建好的没用上，丢掉。没人动过它，上次记下的位置还算数
@@ -128,9 +136,13 @@ impl Phase {
                 None
             }
             Self::Opening(_) => None,
-            Self::Warm { .. } | Self::Open | Self::Leaving(_) => {
+            Self::Warm { .. } | Self::Open => {
                 *self = Self::Open;
                 Some(Act::Show)
+            }
+            Self::Kept(_) | Self::Leaving(_) => {
+                *self = Self::Opening(0);
+                Some(Act::Wake)
             }
             Self::Closing { again } => {
                 *again = true;
@@ -139,14 +151,15 @@ impl Phase {
         }
     }
 
-    fn leave(&mut self) -> Option<Act> {
+    /// 关掉了，藏着留 `keep` 秒
+    fn leave(&mut self, keep: Option<i64>) -> Option<Act> {
         matches!(self, Self::Open | Self::Opening(_)).then(|| {
-            *self = Self::Leaving(0);
+            *self = Self::Kept(keep);
             Act::Hide
         })
     }
 
-    /// 页面第一次画好了
+    /// 页面画好了
     fn painted(&mut self) -> Option<Act> {
         match self {
             Self::Warm { painted, .. } => {
@@ -195,6 +208,14 @@ impl Phase {
                 *waited += 1;
                 (*waited >= PATIENCE).then(|| self.painted()).flatten()
             }
+            Self::Kept(Some(left)) if *left > 0 => {
+                *left -= 1;
+                None
+            }
+            Self::Kept(Some(_)) => {
+                *self = Self::Leaving(0);
+                Some(Act::Ask)
+            }
             Self::Leaving(waited) => {
                 *waited += 1;
                 if *waited >= PATIENCE {
@@ -233,19 +254,28 @@ pub fn show_page<R: Runtime>(app: &AppHandle<R>, path: &str) {
     show(app);
 }
 
-/// 收起主窗口：马上藏起来，页面收拾好就销毁
+/// 收起主窗口：马上藏起来，留一会儿再销毁
 pub fn leave<R: Runtime>(app: &AppHandle<R>) {
-    let act = state().phase.leave();
+    let keep = keep(app);
+    let act = state().phase.leave(keep);
     perform(app, act);
 }
 
-/// 页面第一次画好了，显示出来
+/// 关掉后留几秒，空是一直留着。读不到设置就不留
+fn keep<R: Runtime>(app: &AppHandle<R>) -> Option<i64> {
+    app.try_state::<Db>()
+        .and_then(|db| db.with(|conn| settings::get(conn)).ok())
+        .map_or(Some(0), |settings| settings.keep_minutes)
+        .map(|minutes| minutes * 60)
+}
+
+/// 页面画好了，要打开的显示出来
 pub fn painted<R: Runtime>(app: &AppHandle<R>) {
     let act = state().phase.painted();
     perform(app, act);
 }
 
-/// 收起后页面的回答：忙着就是 `None`，不忙就交出停在哪
+/// 问能不能销毁，页面的回答：忙着就是 `None`，不忙就交出停在哪
 pub fn answered<R: Runtime>(app: &AppHandle<R>, page: Option<Page>) {
     let act = {
         let mut state = state();
@@ -258,7 +288,7 @@ pub fn answered<R: Runtime>(app: &AppHandle<R>, page: Option<Page>) {
     perform(app, act);
 }
 
-/// 监视线程每秒调用一次：再问问页面忙完没有，等太久就不等了
+/// 监视线程每秒调用一次：留够了没有，页面忙完没有；等太久就不等了
 pub fn tick<R: Runtime>(app: &AppHandle<R>) {
     let built = app.get_webview_window(LABEL).is_some();
     let act = state().phase.tick(built);
@@ -316,9 +346,9 @@ fn perform<R: Runtime>(app: &AppHandle<R>, act: Option<Act>) {
         Act::Hide => {
             let _ = window.hide();
             tell_visible(app, false);
-            ask(app);
         }
         Act::Rest => tell_visible(app, false),
+        Act::Wake => tell_visible(app, true),
         Act::Ask => ask(app),
         Act::Destroy => {
             let place = platform::place_of(&window);
@@ -384,6 +414,14 @@ fn create<R: Runtime>(app: &AppHandle<R>, page: Option<&Page>) -> tauri::Result<
 mod tests {
     use super::*;
 
+    /// 关掉了，留的时间也过了，正在问页面
+    fn leaving() -> Phase {
+        let mut phase = Phase::Open;
+        assert_eq!(phase.leave(Some(0)), Some(Act::Hide));
+        assert_eq!(phase.tick(true), Some(Act::Ask));
+        phase
+    }
+
     #[test]
     fn opens_when_painted_and_goes_away_when_the_page_agrees() {
         let mut phase = Phase::Gone;
@@ -392,16 +430,45 @@ mod tests {
         assert_eq!(phase.show(), None);
         assert_eq!(phase.painted(), Some(Act::Show));
         assert_eq!(phase.show(), Some(Act::Show));
-        assert_eq!(phase.leave(), Some(Act::Hide));
+        assert_eq!(phase.leave(Some(0)), Some(Act::Hide));
+        assert_eq!(phase.tick(true), Some(Act::Ask));
         assert_eq!(phase.answered(false), Some(Act::Destroy));
         assert_eq!(phase.destroyed(), None);
         assert_eq!(phase, Phase::Gone);
     }
 
     #[test]
-    fn a_busy_page_stays_until_it_is_done() {
+    fn a_closed_window_is_kept_for_a_while() {
         let mut phase = Phase::Open;
-        phase.leave();
+        phase.leave(Some(600));
+        assert!((0..600).all(|_| phase.tick(true).is_none()));
+        assert_eq!(phase.tick(true), Some(Act::Ask));
+
+        let mut phase = Phase::Open;
+        phase.leave(None);
+        assert!((0..100_000).all(|_| phase.tick(true).is_none()));
+    }
+
+    #[test]
+    fn a_kept_window_shows_once_repainted() {
+        let mut phase = Phase::Open;
+        phase.leave(Some(600));
+        assert_eq!(phase.show(), Some(Act::Wake));
+        // 等画好时再点一次：不会先露出旧画面
+        assert_eq!(phase.show(), None);
+        assert_eq!(phase.painted(), Some(Act::Show));
+        assert_eq!(phase, Phase::Open);
+
+        // 页面没动静也不一直等
+        phase.leave(Some(600));
+        phase.show();
+        let acts: Vec<_> = (0..PATIENCE).filter_map(|_| phase.tick(true)).collect();
+        assert_eq!(acts, [Act::Show]);
+    }
+
+    #[test]
+    fn a_busy_page_stays_until_it_is_done() {
+        let mut phase = leaving();
         for _ in 0..PATIENCE * 3 {
             assert_eq!(phase.answered(true), None);
             assert_eq!(phase.tick(true), Some(Act::Ask));
@@ -411,8 +478,7 @@ mod tests {
 
     #[test]
     fn a_silent_page_is_not_waited_for() {
-        let mut phase = Phase::Open;
-        phase.leave();
+        let mut phase = leaving();
         let acts: Vec<_> = (0..PATIENCE).filter_map(|_| phase.tick(true)).collect();
         assert_eq!(acts.last(), Some(&Act::Destroy));
         phase.destroyed();
@@ -470,7 +536,10 @@ mod tests {
     #[test]
     fn warming_does_not_disturb_a_window_on_its_way_out() {
         let mut phase = Phase::Open;
-        phase.leave();
+        phase.leave(Some(1));
+        assert_eq!(phase.warm(), None);
+        assert_eq!(phase.tick(true), None);
+        assert_eq!(phase.tick(true), Some(Act::Ask));
         assert_eq!(phase.warm(), None);
         assert_eq!(phase.answered(false), Some(Act::Destroy));
         assert_eq!(phase.warm(), None);
@@ -480,13 +549,13 @@ mod tests {
 
     #[test]
     fn opening_again_wins_over_leaving() {
-        let mut phase = Phase::Open;
-        phase.leave();
-        assert_eq!(phase.show(), Some(Act::Show));
-        // 页面的回答来晚了：窗口又开着，不能销毁
+        let mut phase = leaving();
+        assert_eq!(phase.show(), Some(Act::Wake));
+        // 页面的回答来晚了：又要打开了，不能销毁
         assert_eq!(phase.answered(false), None);
+        assert_eq!(phase.painted(), Some(Act::Show));
 
-        phase.leave();
+        let mut phase = leaving();
         phase.answered(false);
         assert_eq!(phase.show(), None);
         assert_eq!(phase.destroyed(), Some(Act::Build));

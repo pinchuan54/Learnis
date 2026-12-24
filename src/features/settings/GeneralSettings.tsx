@@ -17,6 +17,16 @@ const COMMON_TIMEZONES = [
   'America/Los_Angeles',
 ];
 
+/** 关闭窗口后保留几分钟，空是一直保留 */
+const KEEP_OPTIONS = [
+  { value: 0, label: '马上释放' },
+  { value: 5, label: '5 分钟' },
+  { value: 10, label: '10 分钟' },
+  { value: 30, label: '30 分钟' },
+  { value: 60, label: '1 小时' },
+  { value: '', label: '一直保留' },
+];
+
 export function GeneralSettings(props: PageProps) {
   return (
     <>
@@ -26,7 +36,7 @@ export function GeneralSettings(props: PageProps) {
   );
 }
 
-/** 启动与窗口：开机自启（以系统登记为准）、静默启动、关闭到托盘 */
+/** 启动与窗口：开机自启（以系统登记为准）、静默启动、关闭到托盘、关闭后保留多久 */
 function StartupSection({ settings, save }: PageProps) {
   const toast = useToast();
   const autostart = useAutostart();
@@ -80,6 +90,25 @@ function StartupSection({ settings, save }: PageProps) {
             checked={settings.closeToTray}
             onChange={(closeToTray) => save({ closeToTray })}
           />
+        </SettingRow>
+        <SettingRow
+          title="关闭窗口后保留"
+          hint="窗口先藏在后台，再打开更快；到时间没打开就释放，不再占内存"
+        >
+          <select
+            className={`${forms.select} ${styles.select}`}
+            value={settings.keepMinutes ?? ''}
+            aria-label="关闭窗口后保留"
+            onChange={({ target }) =>
+              save({ keepMinutes: target.value === '' ? null : Number(target.value) })
+            }
+          >
+            {KEEP_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </SettingRow>
       </ul>
     </Section>
