@@ -92,18 +92,17 @@ pub fn show_menu<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
 }
 
 pub fn screens<R: Runtime>(app: &AppHandle<R>) -> Vec<Screen> {
-    let monitors = app.available_monitors().unwrap_or_default();
-    let screen = |monitor: &tauri::Monitor| {
-        let area = monitor.work_area();
+    let screen = |display: platform::Display| {
+        let ((x, y), (width, height)) = (display.at, display.size);
         Screen {
             area: Rect {
-                x: f64::from(area.position.x),
-                y: f64::from(area.position.y),
-                width: f64::from(area.size.width),
-                height: f64::from(area.size.height),
+                x: f64::from(x),
+                y: f64::from(y),
+                width: f64::from(width),
+                height: f64::from(height),
             },
-            dpr: monitor.scale_factor(),
+            dpr: display.scale,
         }
     };
-    monitors.iter().map(screen).collect()
+    platform::displays(app).into_iter().map(screen).collect()
 }

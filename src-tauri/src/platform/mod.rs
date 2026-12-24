@@ -27,6 +27,14 @@ pub enum Reply<'a> {
 /// 鼠标在窗口里的位置（物理像素，从窗口左上角算），以及是不是在窗口范围里
 pub type CursorAt = ((f64, f64), bool);
 
+/// 一块屏幕：除掉任务栏以后在哪、多大（物理像素），显示缩放是多少（1 是 100%）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Display {
+    pub at: (i32, i32),
+    pub size: (i32, i32),
+    pub scale: f64,
+}
+
 /// 系统菜单里的一项。`text` 为空是分隔线，有 `items` 的是子菜单
 #[derive(Debug, Clone, Default)]
 pub struct MenuItem {
