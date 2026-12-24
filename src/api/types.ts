@@ -222,6 +222,8 @@ export interface Settings {
   timerDisplay: TimerDisplay;
   toggleHotkey: string;
   closeToTray: boolean;
+  /** 关闭窗口后藏着留几分钟，再打开不用从头建。0 是马上释放，null 是一直留着 */
+  keepMinutes: number | null;
   /** 静默启动：开机自启时不显示窗口，只在托盘运行 */
   silentStart: boolean;
   /** 每次启动时打开悬浮窗（和静默启动各自独立） */

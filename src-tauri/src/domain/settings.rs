@@ -80,6 +80,8 @@ pub struct Settings {
     pub toggle_hotkey: String,
     /// 关闭窗口时缩到托盘：计时中按 `float_auto` 换成悬浮窗。关着时也不退出，只是不出现悬浮窗
     pub close_to_tray: bool,
+    /// 关闭窗口后藏着留几分钟，再打开不用从头建。0 是马上释放，空是一直留着
+    pub keep_minutes: Option<i64>,
     /// 静默启动：开机自启时不显示窗口，只在托盘运行
     pub silent_start: bool,
     /// 每次启动时打开悬浮窗（和静默启动各自独立）
@@ -128,6 +130,7 @@ impl Default for Settings {
             timer_display: TimerDisplay::default(),
             toggle_hotkey: "Ctrl+Shift+F12".into(),
             close_to_tray: true,
+            keep_minutes: Some(10),
             silent_start: false,
             float_on_start: false,
             long_session_minutes: 180,
@@ -162,6 +165,12 @@ impl Settings {
         validate_timezone(&self.timezone)?;
         if !(0..=24 * 60).contains(&self.long_session_minutes) {
             return Err(AppError::invalid("长时间计时提醒需在 0 ~ 1440 分钟之间"));
+        }
+        if self
+            .keep_minutes
+            .is_some_and(|minutes| !(0..=24 * 60).contains(&minutes))
+        {
+            return Err(AppError::invalid("关闭窗口后保留需在 0 ~ 1440 分钟之间"));
         }
         if !AWAY_MINUTES_RANGE.contains(&self.away_minutes) {
             return Err(AppError::invalid("离开时长需在 3 ~ 60 分钟之间"));
@@ -285,6 +294,7 @@ mod tests {
         let settings = get(&conn).unwrap();
         assert_eq!(settings.timezone, "Asia/Shanghai");
         assert!(!settings.close_to_tray);
+        assert_eq!(settings.keep_minutes, Some(10));
         assert!(!settings.silent_start);
         assert!(!settings.float_on_start);
         assert!(settings.show_calendar_legend);
@@ -308,6 +318,16 @@ mod tests {
 
         update(&conn, &json!({ "awayContinue": false })).unwrap();
         assert!(!get(&conn).unwrap().away_continue);
+    }
+
+    #[test]
+    fn a_closed_window_can_be_kept_forever() {
+        let conn = conn();
+        for minutes in [None, Some(0), Some(60)] {
+            update(&conn, &json!({ "keepMinutes": minutes })).unwrap();
+            assert_eq!(get(&conn).unwrap().keep_minutes, minutes);
+        }
+        assert!(update(&conn, &json!({ "keepMinutes": -1 })).is_err());
     }
 
     #[test]

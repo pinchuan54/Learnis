@@ -383,14 +383,14 @@ pub async fn open_main_window<R: Runtime>(app: AppHandle<R>) {
     desktop::main_window::show(&app);
 }
 
-/// 主窗口页面第一次画好了，可以显示出来
+/// 主窗口页面画好了，可以显示出来
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn main_window_ready<R: Runtime>(app: AppHandle<R>) {
     desktop::main_window::painted(&app);
 }
 
-/// 主窗口收起后页面的回答：忙着就是 `null`，不忙就交出停在哪，可以销毁了
+/// 问能不能销毁主窗口，页面的回答：忙着就是 `null`，不忙就交出停在哪，可以销毁了
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn leave_main_window<R: Runtime>(
