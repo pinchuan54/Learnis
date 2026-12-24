@@ -14,6 +14,8 @@ const FLAGS = [
   '--disable-background-networking',
   '--disable-component-update',
   '--disable-gpu', // 显卡画圆角、阴影时偶尔差 1 级，用处理器画每次都一样
+  // Edge 会把每一页登记成 Alt+Tab 里的标签页，无界面时关掉也不注销，资源管理器里就一直留着一个隐形窗口（#136）
+  '--disable-features=msWindowTabManagerPublic',
   '--force-color-profile=srgb',
   // 真的 1.75 倍缩放，和 175% 的屏幕一样按物理像素对齐；调试协议模拟的缩放会让边缘落在半个像素上
   '--force-device-scale-factor=1.75',
