@@ -12,6 +12,7 @@ use super::content::View;
 use super::feed::{self, Signal, Step};
 use super::grip::Grip;
 use super::placement::{Edge, Placement, Point, Size};
+use super::rest::Rest;
 use super::stage::{Held, Part, Pose};
 use crate::desktop::{self, main_window};
 use crate::platform::{self, Cursor, Fallible, FloatEvent, FloatWindow, Glance, Waker};
@@ -124,6 +125,7 @@ struct Mouse {
     open: bool,
     /// 按着；是双击的第二下时为真
     press: Option<bool>,
+    rest: Rest,
 }
 
 impl<R: Runtime> Runner<R> {
@@ -266,6 +268,8 @@ impl<R: Runtime> Runner<R> {
                 }
                 if self.mouse.press.is_some() {
                     self.with_cursor(Signal::Drag);
+                } else if let Some(cursor) = cursor() {
+                    self.mouse.rest.moved(cursor, self.window.dpr(), now);
                 }
             }
             FloatEvent::Leave => {
@@ -278,6 +282,7 @@ impl<R: Runtime> Runner<R> {
                 let part = self.part(at);
                 self.mouse.at = Some(at);
                 self.mouse.press = Some(twice && part == Part::Body);
+                self.mouse.rest.pressed(cursor());
                 self.set("pressed", part == Part::Toggle, now);
                 let (x, y) = self.window.at();
                 self.send(Signal::Press {
@@ -332,12 +337,13 @@ impl<R: Runtime> Runner<R> {
             .as_ref()
             .is_some_and(|scene| scene.view.pose.held.is_some());
         self.set("pressed", false, now);
+        self.mouse.rest.pressed(cursor());
         self.with_cursor(|cursor| Signal::Release(part.unwrap_or(Part::Body), cursor));
         if !self.touches(at) {
             self.leave(now);
         }
         if !dragged && part == Some(Part::Body) {
-            // 点第一下时还不知道是不是双击，先把主窗口建好藏着
+            // 没等停稳就点的，点第一下时先建好。还不知道是不是双击
             self.leave_to(if twice {
                 main_window::show
             } else {
@@ -354,6 +360,7 @@ impl<R: Runtime> Runner<R> {
 
     fn leave(&mut self, now: f64) {
         (self.mouse.at, self.mouse.due) = (None, None);
+        self.mouse.rest = Rest::default();
         self.open(false, now);
     }
 
@@ -370,8 +377,8 @@ impl<R: Runtime> Runner<R> {
 
     /// 鼠标现在在哪：以处理的这一刻为准，拖动时跟手
     fn with_cursor(&self, signal: impl FnOnce(Point) -> Signal) {
-        if let Some((x, y)) = platform::mouse() {
-            self.send(signal(Point { x, y }));
+        if let Some(cursor) = cursor() {
+            self.send(signal(cursor));
         }
     }
 
@@ -404,6 +411,11 @@ impl<R: Runtime> Runner<R> {
             self.open(true, now);
         }
         let over = self.mouse.at.map(|at| self.part(at));
+        // 停稳了多半要双击，先把主窗口建好藏着（#131）。停在按钮、拖角上的不算。
+        // 网页画面没有这一步：它开着时网页进程本来就在，不提前建也快
+        if self.mouse.rest.settled(now) && over == Some(Part::Body) {
+            self.leave_to(main_window::warm);
+        }
         let Some(scene) = &mut self.scene else {
             return Ok(f64::INFINITY);
         };
@@ -479,8 +491,14 @@ impl<R: Runtime> Runner<R> {
 
         let tracks = [&self.grip, &self.fade, &self.appear, &scene.pivot];
         let next = tracks.into_iter().map(|track| track.until(now));
-        Ok(next.chain(self.mouse.due).fold(frame.until, f64::min))
+        let due = self.mouse.due.into_iter().chain(self.mouse.rest.due());
+        Ok(next.chain(due).fold(frame.until, f64::min))
     }
+}
+
+/// 鼠标在屏幕的哪里
+fn cursor() -> Option<Point> {
+    platform::mouse().map(|(x, y)| Point { x, y })
 }
 
 /// 从现在的样子过渡到 `to`。减弱动画时直接换

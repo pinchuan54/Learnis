@@ -21,7 +21,7 @@ const SNAP: f64 = 32.0;
 /// 悬停时整体放大的比例
 pub const LIFT: f64 = 1.04;
 /// 按住后动了这么远才算拖动，单纯点一下不会挪窗口
-const DRAG_START: f64 = 4.0;
+pub const DRAG_START: f64 = 4.0;
 
 pub struct Pad {
     pub left: f64,
