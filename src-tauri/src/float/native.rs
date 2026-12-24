@@ -336,8 +336,13 @@ impl<R: Runtime> Runner<R> {
         if !self.touches(at) {
             self.leave(now);
         }
-        if twice && !dragged && part == Some(Part::Body) {
-            self.leave_to(main_window::show);
+        if !dragged && part == Some(Part::Body) {
+            // 点第一下时还不知道是不是双击，先把主窗口建好藏着
+            self.leave_to(if twice {
+                main_window::show
+            } else {
+                main_window::warm
+            });
         }
     }
 
