@@ -346,9 +346,13 @@ fn perform<R: Runtime>(app: &AppHandle<R>, act: Option<Act>) {
         Act::Hide => {
             let _ = window.hide();
             tell_visible(app, false);
+            platform::save_memory(&window, true);
         }
         Act::Rest => tell_visible(app, false),
-        Act::Wake => tell_visible(app, true),
+        Act::Wake => {
+            platform::save_memory(&window, false);
+            tell_visible(app, true);
+        }
         Act::Ask => ask(app),
         Act::Destroy => {
             let place = platform::place_of(&window);

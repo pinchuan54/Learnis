@@ -24,6 +24,9 @@ pub fn apply_material<R: Runtime>(_window: &WebviewWindow<R>, _material: WindowM
     false
 }
 
+/// 没有省内存的开关，藏着时照旧占着
+pub fn save_memory<R: Runtime>(_window: &WebviewWindow<R>, _on: bool) {}
+
 /// 发不了带按钮的通知，返回 `false`，由调用的地方换成普通通知
 pub fn notify_with_actions<R: Runtime>(
     _app: &AppHandle<R>,

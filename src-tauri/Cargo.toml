@@ -65,6 +65,8 @@ windows = { version = "0.62.2", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
+# 网页引擎省内存的开关（#135），Tauri 没有。版本跟随 tauri，本来就随它一起编译
+webview2-com = "0.39.1"
 # `implement` 宏生成的代码直接引用它
 windows-core = "0.62.2"
 windows-numerics = "0.3.1"
