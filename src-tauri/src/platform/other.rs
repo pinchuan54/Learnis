@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 
-use super::{Cursor, CursorAt, Fallible, FloatEvent, Glance, MenuItem, Reply};
+use super::{Cursor, CursorAt, Display, Fallible, FloatEvent, Glance, MenuItem, Reply};
 use crate::domain::settings::WindowMaterial;
 use crate::skin::Fonts;
 use crate::skin::draw::{Piece, Round};
@@ -33,6 +33,20 @@ pub fn notify_with_actions<R: Runtime>(
     _reply: impl Fn(Reply) + Send + 'static,
 ) -> bool {
     false
+}
+
+/// 现在有哪几块屏幕
+pub fn displays<R: Runtime>(app: &AppHandle<R>) -> Vec<Display> {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let display = |monitor: &tauri::Monitor| {
+        let area = monitor.work_area();
+        Display {
+            at: area.position.into(),
+            size: area.size.into(),
+            scale: monitor.scale_factor(),
+        }
+    };
+    monitors.iter().map(display).collect()
 }
 
 /// 主窗口关掉前在哪、多大，是不是最大化

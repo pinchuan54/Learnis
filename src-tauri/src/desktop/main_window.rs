@@ -2,6 +2,9 @@
 //!
 //! 看上去和只是藏起来过一样：销毁前记下窗口在哪、多大，页面停在哪；再打开时还原，画好了才显示。
 //! 页面正忙（开着面板、在等后端、正按着计时器拖动）就先藏着，忙完再销毁。
+//!
+//! 从头建要约半秒，看得出要打开时（鼠标移到托盘图标上、在悬浮窗上停稳）先建好藏着，点下去就能显示；
+//! 过一会儿还没打开就销毁（#131）。
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -25,6 +28,8 @@ const LEAVING_EVENT: &str = "main-leaving";
 const VISIBILITY_EVENT: &str = "window-visibility";
 /// 页面这么多秒没动静就不等了：没画好也显示，没回话也销毁
 const PATIENCE: u8 = 5;
+/// 提前建好的留这么多秒，没打开就销毁
+const KEEP: u8 = 10;
 /// 建不起来时重试几次、隔多久。刚销毁又打开，网页引擎可能还没退干净
 const RETRIES: u32 = 20;
 const RETRY_GAP: Duration = Duration::from_millis(200);
@@ -63,6 +68,11 @@ fn state() -> MutexGuard<'static, State> {
 enum Phase {
     /// 没有窗口
     Gone,
+    /// 提前建好藏着，还不知道会不会打开。`painted` 是页面画好了没有，`waited` 是留了几秒
+    Warm {
+        painted: bool,
+        waited: u8,
+    },
     /// 建了还藏着，等页面画好，等了几秒
     Opening(u8),
     Open,
@@ -80,19 +90,45 @@ enum Act {
     Build,
     Show,
     Hide,
+    /// 画好了先不显示，叫页面停下来
+    Rest,
     Ask,
     Destroy,
+    /// 提前建好的没用上，丢掉。没人动过它，上次记下的位置还算数
+    Discard,
 }
 
 impl Phase {
+    /// 可能要打开了。已经提前建好的，从现在起重新算留多久
+    fn warm(&mut self) -> Option<Act> {
+        match self {
+            Self::Gone => {
+                *self = Self::Warm {
+                    painted: false,
+                    waited: 0,
+                };
+                Some(Act::Build)
+            }
+            Self::Warm { waited, .. } => {
+                *waited = 0;
+                None
+            }
+            _ => None,
+        }
+    }
+
     fn show(&mut self) -> Option<Act> {
         match self {
             Self::Gone => {
                 *self = Self::Opening(0);
                 Some(Act::Build)
             }
+            Self::Warm { painted: false, .. } => {
+                *self = Self::Opening(0);
+                None
+            }
             Self::Opening(_) => None,
-            Self::Open | Self::Leaving(_) => {
+            Self::Warm { .. } | Self::Open | Self::Leaving(_) => {
                 *self = Self::Open;
                 Some(Act::Show)
             }
@@ -112,10 +148,17 @@ impl Phase {
 
     /// 页面第一次画好了
     fn painted(&mut self) -> Option<Act> {
-        matches!(self, Self::Opening(_)).then(|| {
-            *self = Self::Open;
-            Act::Show
-        })
+        match self {
+            Self::Warm { painted, .. } => {
+                *painted = true;
+                Some(Act::Rest)
+            }
+            Self::Opening(_) => {
+                *self = Self::Open;
+                Some(Act::Show)
+            }
+            _ => None,
+        }
     }
 
     /// 页面回话了：还在忙，或者可以销毁
@@ -141,6 +184,13 @@ impl Phase {
     fn tick(&mut self, built: bool) -> Option<Act> {
         match self {
             _ if !built => None,
+            Self::Warm { waited, .. } => {
+                *waited += 1;
+                (*waited >= KEEP).then(|| {
+                    *self = Self::Closing { again: false };
+                    Act::Discard
+                })
+            }
             Self::Opening(waited) => {
                 *waited += 1;
                 (*waited >= PATIENCE).then(|| self.painted()).flatten()
@@ -160,6 +210,12 @@ impl Phase {
 /// 打开主窗口，已经开着就提到最前（悬浮窗开着就照旧开着）
 pub fn show<R: Runtime>(app: &AppHandle<R>) {
     let act = state().phase.show();
+    perform(app, act);
+}
+
+/// 可能要打开主窗口了，先建好藏着，真要打开时马上就能显示
+pub fn warm<R: Runtime>(app: &AppHandle<R>) {
+    let act = state().phase.warm();
     perform(app, act);
 }
 
@@ -262,10 +318,14 @@ fn perform<R: Runtime>(app: &AppHandle<R>, act: Option<Act>) {
             tell_visible(app, false);
             ask(app);
         }
+        Act::Rest => tell_visible(app, false),
         Act::Ask => ask(app),
         Act::Destroy => {
             let place = platform::place_of(&window);
             state().place = place;
+            let _ = window.destroy();
+        }
+        Act::Discard => {
             let _ = window.destroy();
         }
     }
@@ -308,6 +368,8 @@ fn create<R: Runtime>(app: &AppHandle<R>, page: Option<&Page>) -> tauri::Result<
     let windows = &app.config().app.windows;
     let config = windows.iter().find(|window| window.label == LABEL);
     let mut config = config.ok_or(tauri::Error::WindowNotFound)?.clone();
+    // 网页建好时会要键盘焦点，藏着也要，正在别处打的字就断了。显示的时候再给它
+    config.focus = false;
     if let Some(page) = page {
         config.url = WebviewUrl::App(format!("index.html{}", page.hash).into());
     }
@@ -362,6 +424,58 @@ mod tests {
         assert_eq!(acts, [Act::Show]);
         // 之后才画好：已经显示了，不再提到最前
         assert_eq!(phase.painted(), None);
+    }
+
+    #[test]
+    fn a_warm_window_shows_at_once() {
+        let mut phase = Phase::Gone;
+        assert_eq!(phase.warm(), Some(Act::Build));
+        // 鼠标还在图标上动：不重复建
+        assert_eq!(phase.warm(), None);
+        assert_eq!(phase.painted(), Some(Act::Rest));
+        assert_eq!(phase.show(), Some(Act::Show));
+        assert_eq!(phase, Phase::Open);
+        // 开着的时候鼠标再经过，什么都不做
+        assert_eq!(phase.warm(), None);
+        assert_eq!(phase, Phase::Open);
+    }
+
+    #[test]
+    fn a_click_before_the_page_is_painted_shows_it_once_painted() {
+        let mut phase = Phase::Gone;
+        phase.warm();
+        assert_eq!(phase.show(), None);
+        assert_eq!(phase.painted(), Some(Act::Show));
+        assert_eq!(phase, Phase::Open);
+    }
+
+    #[test]
+    fn a_warm_window_nobody_opens_is_discarded() {
+        let mut phase = Phase::Gone;
+        phase.warm();
+        // 窗口还没建好，这几秒不算
+        assert!((0..KEEP * 2).all(|_| phase.tick(false).is_none()));
+        phase.painted();
+        assert!((1..KEEP).all(|_| phase.tick(true).is_none()));
+        // 鼠标又过来了：重新算
+        phase.warm();
+        assert!((1..KEEP).all(|_| phase.tick(true).is_none()));
+        assert_eq!(phase.tick(true), Some(Act::Discard));
+        // 正在丢掉时点了打开：丢完重新建
+        assert_eq!(phase.show(), None);
+        assert_eq!(phase.destroyed(), Some(Act::Build));
+        assert_eq!(phase, Phase::Opening(0));
+    }
+
+    #[test]
+    fn warming_does_not_disturb_a_window_on_its_way_out() {
+        let mut phase = Phase::Open;
+        phase.leave();
+        assert_eq!(phase.warm(), None);
+        assert_eq!(phase.answered(false), Some(Act::Destroy));
+        assert_eq!(phase.warm(), None);
+        assert_eq!(phase.destroyed(), None);
+        assert_eq!(phase, Phase::Gone);
     }
 
     #[test]

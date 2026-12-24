@@ -18,6 +18,7 @@ mod menu;
 mod native;
 mod placement;
 mod reading;
+mod rest;
 mod stage;
 mod web;
 

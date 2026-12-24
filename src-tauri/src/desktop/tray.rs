@@ -34,15 +34,18 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
-            } = event
-            {
-                main_window::show(tray.app_handle());
+            } => main_window::show(tray.app_handle()),
+            // 鼠标移到图标上，多半是要打开。鼠标停住以后再离开，系统库不一定报 Leave，
+            // 下次进来报的就是 Move 而不是 Enter，所以两个都认
+            TrayIconEvent::Enter { .. } | TrayIconEvent::Move { .. } => {
+                main_window::warm(tray.app_handle());
             }
+            _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
