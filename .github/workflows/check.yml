@@ -1,4 +1,5 @@
-# 每个 PR 和 main 都在三个平台上跑一遍检查：类型、代码规范、测试、编译
+# 每个 PR 和 main 都跑一遍检查：类型、代码规范、测试、编译。
+# 只做 Windows；Ubuntu 看着别的平台的占位还能编译。macOS 经常分不到机器，不跑（#133）
 name: 检查
 
 on:
@@ -22,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows, macos, ubuntu]
+        os: [windows, ubuntu]
     steps:
       - uses: actions/checkout@v7
       - name: 安装系统库

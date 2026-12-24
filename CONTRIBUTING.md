@@ -43,7 +43,7 @@ npm run rust:lint    # Clippy
 npm run rust:test    # Rust 单元测试
 ```
 
-PR 和 `main` 会在 Windows、macOS、Linux 上自动跑同样的检查（`.github/workflows/check.yml`）。只开发和发布 Windows 版；macOS、Linux 只占位，保证能编译、测试能通过，没有在真机上试过。
+PR 和 `main` 会在 Windows、Ubuntu 上自动跑同样的检查（`.github/workflows/check.yml`）。只开发和发布 Windows 版；macOS、Linux 只占位，没有在真机上试过，能不能编译、测试过不过只在 Ubuntu 上查。
 
 改了界面代码，再跑一次截图对比，约半分钟（Windows，需要 Microsoft Edge 和 Node.js 22.18 以上）：
 
